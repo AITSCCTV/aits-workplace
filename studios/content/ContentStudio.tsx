@@ -210,7 +210,6 @@ export default function ContentStudio() {
   const channelName = channel === "facebook" ? "Facebook" : "Instagram";
   const connected = channel === "facebook" ? status?.facebookReady : status?.instagramReady;
   const ready = status?.postingEnabled && connected;
-  const demoNotice = drafts.some((d) => d.demo === true);
   if(instructionsOpen)return <AIInstructions language={language} onBack={()=>openStudioPage('library')}/>;
   if(ideasOpen)return <main className="idea-page">
     <nav aria-label={language==='en'?'Content Studio pages':'หน้า Content Studio'}>
@@ -406,13 +405,6 @@ export default function ContentStudio() {
             <div className="notice">
               {t(
                 "GitHub Pages · บันทึกการแก้ไขในเบราว์เซอร์นี้เท่านั้น ยังไม่เชื่อมต่อ n8n และการเผยแพร่",
-              )}
-            </div>
-          )}
-          {demoNotice && (
-            <div className="notice demo-notice">
-              {t(
-                "คลังมีร่างตัวอย่างสำหรับทดสอบ ซึ่งไม่สามารถเผยแพร่ได้ ส่วนร่างจริงสามารถตรวจทานและเผยแพร่ได้เมื่อเชื่อมต่อบัญชี",
               )}
             </div>
           )}
