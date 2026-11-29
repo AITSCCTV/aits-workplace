@@ -21,7 +21,7 @@ test('default OFF, strict input, optimistic concurrency and connection required'
 });
 test('only new drafts are published once; translation, branded image and both languages sent',async()=>{
  const e=environment();add(e,'old','2000-01-01');await saveBlogSettings(e,{enabled:true,revision:0},'team',mock);add(e,'new','2099-01-01');let posts=0;
- const fetcher=async(url,init)=>{if(url.endsWith('/articles')){posts++;const b=JSON.parse(init.body);assert.equal(b.id,'new');assert.equal(b.mode,'publish');assert.ok(b.th.body.startsWith('<p>'));assert.ok(b.en.body);assert.ok(b.imageBase64);assert.equal(init.redirect,'error');}return mock(url,init)};
+ const fetcher=async(url,init)=>{if(url.endsWith('/articles')){posts++;const b=JSON.parse(init.body);assert.equal(b.id,'new');assert.equal(b.mode,'publish');assert.ok(b.th.body.startsWith('<p>'));assert.ok(b.en.body);assert.ok(b.imageBase64);assert.equal(init.redirect,'manual');}return mock(url,init)};
  await runBlogQueue(e,fetcher);await runBlogQueue(e,fetcher);assert.equal(posts,1);assert.deepEqual(e.sql.prepare('SELECT draft_id,state FROM content_studio_blog_jobs').all().map(r=>({...r})),[{draft_id:'new',state:'PUBLISHED'}]);
 });
 test('OFF prevents sending even when changed during translation',async()=>{

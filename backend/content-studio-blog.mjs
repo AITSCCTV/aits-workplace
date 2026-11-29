@@ -1,7 +1,7 @@
 const blogEndpoint='https://aitscctv.com/wp-json/aits-studio/v1';
 export async function blogRequest(env,path,body,fetcher=fetch){
  if(!env.CONTENT_STUDIO_WORDPRESS_TOKEN)throw Error('WordPress connection has not been configured.');
- const response=await fetcher(blogEndpoint+path,{method:body?'POST':'GET',redirect:'error',signal:AbortSignal.timeout(90000),headers:{Authorization:'Bearer '+env.CONTENT_STUDIO_WORDPRESS_TOKEN,'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});
+ const response=await fetcher(blogEndpoint+path,{method:body?'POST':'GET',redirect:'manual',signal:AbortSignal.timeout(90000),headers:{Authorization:'Bearer '+env.CONTENT_STUDIO_WORDPRESS_TOKEN,'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});
  if(!response.ok)throw Error('WordPress connection failed (HTTP '+response.status+').');
  const data=await response.json();
  if(data?.ok!==true)throw Error('WordPress did not confirm the request.');
