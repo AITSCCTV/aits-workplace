@@ -1183,5 +1183,21 @@
   "ยังไม่ได้เปิดซิงก์อัตโนมัติ": "Automatic sync is not enabled",
   "วันนอกขอบเขตยังไม่มีข้อมูล": "Dates outside coverage have not been loaded",
   "ตรวจซิงก์ปฏิทิน · จำกัดทุก 15 นาที": "Check calendar sync · Limited to every 15 minutes",
-  "ซิงก์ไม่สำเร็จ โปรดลองในรอบถัดไป": "Sync failed. Please try in the next interval."
+  "ซิงก์ไม่สำเร็จ โปรดลองในรอบถัดไป": "Sync failed. Please try in the next interval.",
+  "ผู้กรอกต้องมีสิทธิ์ใช้แบบฟอร์มในพื้นที่ทำงาน": "Form submitters need workspace form access.",
+  "บันทึกคลังอุปกรณ์แยกตามบัญชีผู้ใช้ รายการรับ เบิก และคืนบันทึกด้วยตนเอง ไม่ซิงก์กับ": "Inventory records are saved per account. Receipts, withdrawals and returns are entered manually. Not synced with",
+  "ระบบบัญชี": "accounting systems",
+  "เพิ่มอุปกรณ์แล้ว": "Item added.",
+  "บันทึกรายการเคลื่อนไหวแล้ว": "Stock movement saved.",
+  "ชนิดอุปกรณ์": "Item types",
+  "รายการเคลื่อนไหว": "Stock movements",
+  "ส่งออกข้อมูล": "Export data",
+  "เพิ่มอุปกรณ์": "Add item",
+  "เพิ่มในทะเบียน": "Add to register",
+  "ยังไม่มีอุปกรณ์ เริ่มเพิ่มทางด้านซ้าย แล้วบันทึกการรับเข้า": "No items yet. Add an item, then record a receipt.",
+  "บันทึกการเคลื่อนไหว": "Record stock movement",
+  "อ้างอิงงาน / ผู้รับ / หมายเหตุ": "Job reference / recipient / notes",
+  "บันทึกรายการ": "Save movement",
+  "ระบบไม่ยอมให้เบิกเกินยอดที่มี รายการคืนไม่ได้ตรวจเทียบกับยอดเบิกตามใบงาน": "Withdrawals cannot exceed the recorded balance. Returns are not checked against withdrawals by job.",
+  "ประวัติรายการ": "Movement history"
 }

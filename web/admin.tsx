@@ -374,8 +374,8 @@ function Admin() {
                 <a href="?tab=roles">{t("จัดการบทบาท", "Manage roles")} ↗</a>
                 <p className="access-help">
                   {t(
-                    "สิทธิ์รวมการอ่านและแก้ไขที่เครื่องมือนั้นรองรับ ปฏิทินและ LINE อ่านอย่างเดียว",
-                    "Access includes reading and editing where supported. Calendar and LINE archive are read-only.",
+                    "การอ่านและแก้ไขขึ้นอยู่กับความสามารถของเครื่องมือและสิทธิ์ที่ได้รับ",
+                    "Available actions depend on the tool and assigned permissions.",
                   )}
                 </p>
                 <div className="access-tools">
