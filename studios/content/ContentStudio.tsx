@@ -2,6 +2,7 @@ import { studioRequest } from "./studioApi";
 import StudioImage from "./StudioImage";
 import AIInstructions from './AIInstructions';
 import IdeaGenerator from './IdeaGenerator';
+import BlogPublishing from './BlogPublishing';
 import "./contentStudio.css";
 import { useState, useEffect, useRef } from "react";
 import { translate, type Language } from "./i18n";
@@ -345,6 +346,7 @@ export default function ContentStudio() {
               {t("↻ รีเฟรช")}
             </button>
           </header>
+          <BlogPublishing language={language}/>
           <section className="editorial-calendar" aria-label={language === "en" ? "Weekly content plan" : "แผนคอนเทนต์ประจำสัปดาห์"}>
             <strong>{language === "en" ? "2 drafts per week · 08:00 Bangkok time" : "2 ร่างต่อสัปดาห์ · 08:00 เวลาไทย"}</strong>
             <p>{language === "en" ? "Monday: technical smart-home education · Thursday: marketing and buying guides" : "วันจันทร์: ความรู้ทางเทคนิคเกี่ยวกับสมาร์ทโฮม · วันพฤหัสบดี: การตลาดและคำแนะนำการเลือกซื้อ"}</p>
