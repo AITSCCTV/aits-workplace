@@ -1199,5 +1199,9 @@
   "อ้างอิงงาน / ผู้รับ / หมายเหตุ": "Job reference / recipient / notes",
   "บันทึกรายการ": "Save movement",
   "ระบบไม่ยอมให้เบิกเกินยอดที่มี รายการคืนไม่ได้ตรวจเทียบกับยอดเบิกตามใบงาน": "Withdrawals cannot exceed the recorded balance. Returns are not checked against withdrawals by job.",
-  "ประวัติรายการ": "Movement history"
+  "ประวัติรายการ": "Movement history",
+  "คลังอุปกรณ์ส่วนกลางสำหรับผู้มีสิทธิ์ใช้งาน รายการรับ เบิก และคืนบันทึกด้วยตนเอง ไม่ซิงก์กับ": "Shared inventory for authorized employees. Receipts, withdrawals and returns are entered manually. Not synced with",
+  "รีเฟรชคลัง": "Refresh inventory",
+  "โหลดข้อมูลล่าสุดแล้ว": "Latest inventory loaded.",
+  "ข้อมูลคลังเปลี่ยนแล้ว โหลดรายการล่าสุดแล้ว กรุณาตรวจสอบก่อนบันทึกอีกครั้ง": "Inventory changed. Latest records loaded; review them before saving again."
 }

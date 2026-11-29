@@ -1,3 +1,4 @@
+import {INVENTORY_SCOPE} from './inventory-scope.mjs';
 import {hasTool} from './members.mjs';
 import {HttpError} from './auth.mjs';
 export const sourcePermissions={tasks:'tasks',projects:'projects',calendar:'calendar',line:'line',customers:'crm',followups:'crm',prices:'prices',quotations:'quotations',inventory:'inventory'};
@@ -23,8 +24,8 @@ export async function companySearch(env,user,args){
  }else if(kind==='quotations'){
   rows=await sql(crm,`SELECT q.id,q.customer_id,c.name,q.amount,q.status,q.created_at FROM quotations q LEFT JOIN customers c ON c.id=q.customer_id WHERE (?='' OR q.customer_id=?) AND (?='' OR instr(lower(coalesce(c.name,'')||' '||q.id),lower(?))>0) ORDER BY q.created_at DESC LIMIT 31 OFFSET ?`,[customer,customer,q,q,offset]);note='Existing CRM quotation summary, not proof of delivery or payment.';
  }else if(kind==='inventory'){
-  const row=await dbForInventory(env).prepare('SELECT data,revision FROM trial_state WHERE owner=?').bind(user.id).first();const data=row?JSON.parse(row.data):{items:[],moves:[]};
-  rows=data.items.filter(x=>!q||JSON.stringify(x).toLowerCase().includes(q.toLowerCase())).slice(offset,offset+31).map(item=>({...item,movements:data.moves.filter(m=>m.item===item.id)}));note='Workspace inventory is an account-scoped trial inventory. Do not describe it as confirmed production stock.';url='inventory/';
+  const row=await dbForInventory(env).prepare('SELECT data,revision FROM trial_state WHERE owner=?').bind(INVENTORY_SCOPE).first();const data=row?JSON.parse(row.data):{items:[],moves:[]};
+  rows=data.items.filter(x=>!q||JSON.stringify(x).toLowerCase().includes(q.toLowerCase())).slice(offset,offset+31).map(item=>({...item,movements:data.moves.filter(m=>m.item===item.id)}));note='Shared workspace inventory, maintained manually by authorized employees. Recorded balances are not a physical stock verification or an automatic accounting-system sync.';url='inventory/';
  }else if(kind==='calendar'){
   const row=await db.prepare('SELECT data FROM calendar_snapshot WHERE id=1').first();const data=row?JSON.parse(row.data):{events:[]};rows=data.events.filter(e=>(!q||JSON.stringify(e).toLowerCase().includes(q.toLowerCase()))&&e.start.slice(0,10)>=dates[0]&&e.start.slice(0,10)<=dates[1]).slice(offset,offset+31);note='Eight-calendar snapshot, refreshed every 15 minutes. Snapshot timestamp: '+(data.asOf||'unavailable')+'. Availability must be rechecked before booking.';url='project-board/calendar/';
  }

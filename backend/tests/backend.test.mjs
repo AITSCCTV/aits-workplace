@@ -247,12 +247,39 @@ test('JWT verifies signature, issuer, audience, expiry and authorized email',asy
  const foreign=await generateKeyPair('RS256');const forged=await new SignJWT({email:'info@aitscctv.com'}).setProtectedHeader({alg:'RS256'}).setSubject('verified-owner').setIssuedAt().setIssuer(e.TEAM_DOMAIN).setAudience(e.POLICY_AUD).setExpirationTime('1h').sign(foreign.privateKey);await assert.rejects(verify(forged),/invalid/);
 });
 test('CORS denies other sites; preflight never accesses private data',async()=>{const e=environment();let r=await worker.fetch(req('/inventory/api/stock','OPTIONS'),e);assert.equal(r.status,204);assert.equal(r.headers.get('access-control-allow-origin'),origin);r=await worker.fetch(req('/inventory/api/stock','GET',undefined,{Origin:'https://evil.example'}),e);assert.equal(r.status,403);assert.equal(r.headers.get('access-control-allow-origin'),null)});
-test('inventory persists exact quantities and isolates owners, ignoring forged identity headers',async()=>{
- const e=environment();let r=await worker.fetch(req('/inventory/api/stock','POST',{action:'add',sku:'TEST',name:'Cable',min:null,unit:'เมตร',decimals:3,revision:-1},{'oai-authenticated-user-id':'attacker'}),e);assert.equal(r.status,200);const d=await r.json();assert.equal(d.items.length,1);assert.equal(e.DB_INVENTORY.sql.prepare('SELECT owner FROM trial_state').get().owner,admin.id);
- r=await worker.fetch(req('/inventory/api/stock','POST',{action:'move',item:d.items[0].id,qty:'0.3',type:'รับเข้า',job:'test',revision:d.revision}),e);assert.equal(r.status,200);
- const other=createWorker(async()=>({...admin,id:'other-owner'}));assert.deepEqual((await (await other.fetch(req('/inventory/api/stock'),e)).json()).items,[]);
- r=await worker.fetch(req('/inventory/api/stock','POST',{action:'add',sku:'SECOND',name:'Test',unit:'ชิ้น',decimals:0,min:null,revision:-1}),e);assert.equal(r.status,409);
+test('inventory is shared across authorized employees with exact quantities and stale-write protection',async()=>{
+ const e=environment(),path='/inventory/api/stock';
+ const first={...admin,id:'employee-one',email:'one@example.com',admin:false,tools:['inventory']};
+ const second={...first,id:'employee-two',email:'two@example.com'};
+ const one=createWorker(async()=>first),two=createWorker(async()=>second);
+ let r=await one.fetch(req(path,'POST',{action:'add',sku:'TEST',name:'Cable',min:null,unit:'เมตร',decimals:3,revision:-1},{'oai-authenticated-user-id':'attacker'}),e);
+ assert.equal(r.status,200);const d=await r.json(),id=d.items[0].id;
+ assert.equal(e.DB_INVENTORY.sql.prepare('SELECT owner FROM trial_state').get().owner,'workspace:inventory');
+ assert.deepEqual((await(await two.fetch(req(path),e)).json()).items,d.items);
+ r=await two.fetch(req(path,'POST',{action:'move',item:id,qty:'0.3',type:'รับเข้า',job:'receipt',revision:d.revision}),e);assert.equal(r.status,200);
+ const received=await r.json();assert.equal(received.moves[0].qty,0.3);
+ r=await one.fetch(req(path,'POST',{action:'move',item:id,qty:'0.1',type:'เบิก',job:'stale',revision:d.revision}),e);assert.equal(r.status,409);
+ r=await one.fetch(req(path,'POST',{action:'move',item:id,qty:'0.4',type:'เบิก',job:'too much',revision:received.revision}),e);assert.equal(r.status,400);
+ r=await one.fetch(req(path,'POST',{action:'move',item:id,qty:'0.1',type:'เบิก',job:'withdraw',revision:received.revision}),e);assert.equal(r.status,200);
+ const latest=await r.json();assert.equal(latest.moves.length,2);assert.deepEqual(await(await two.fetch(req(path),e)).json(),latest);
+ const blocked=createWorker(async()=>({...second,tools:[]}));
+ assert.equal((await blocked.fetch(req(path),e)).status,403);
+ assert.equal((await blocked.fetch(req(path,'POST',{action:'add',revision:latest.revision}),e)).status,403);
+ const {companySearch}=await import('../assistant-data.mjs');
+ assert.equal((await companySearch(e,second,{kind:'inventory'})).records[0].id,id);
+ await assert.rejects(()=>companySearch(e,{...second,tools:[]},{kind:'inventory'}),e=>e.status===403);
 });
+test('shared inventory migration retains the legacy ledger and never overwrites shared edits',()=>{
+ const e=environment(),db=e.DB_INVENTORY.sql;
+ const old=JSON.stringify({items:[{id:'existing',sku:'OLD'}],moves:[{id:'movement',item:'existing',qty:5}]});
+ db.prepare('INSERT INTO trial_state VALUES(?,?,?)').run('old-owner',old,7);
+ const migration=readFileSync('backend/migrations/shared-inventory.sql','utf8');db.exec(migration);
+ assert.equal(db.prepare("SELECT data FROM trial_state WHERE owner='workspace:inventory'").get().data,old);
+ assert.equal(db.prepare("SELECT data FROM trial_state WHERE owner='old-owner'").get().data,old);
+ db.prepare("UPDATE trial_state SET revision=1 WHERE owner='workspace:inventory'").run();db.exec(migration);
+ assert.equal(db.prepare("SELECT revision FROM trial_state WHERE owner='workspace:inventory'").get().revision,1);
+});
+
 test('board tasks persist and stale revisions do not overwrite',async()=>{const e=environment();const r=await worker.fetch(req('/project-board/api/tasks','POST',{title:'Migration test',status:'todo'}),e);assert.equal(r.status,200);const {task}=await r.json();assert.equal((await (await worker.fetch(req('/project-board/api/tasks'),e)).json()).tasks.length,1);assert.equal((await worker.fetch(req('/project-board/api/tasks','POST',{...task,revision:0,title:'Wrong update'}),e)).status,400);assert.equal((await (await worker.fetch(req('/project-board/api/tasks'),e)).json()).tasks[0].title,'Migration test')});
 test('team role cannot read board, inventory, plans or MCP',async()=>{const w=createWorker(async()=>({...admin,admin:false,email:'team@example.com',tools:['forms']})),e=environment();for(const path of ['/project-board/api/tasks','/inventory/api/stock','/design-studio/api/plans','/project-board/mcp'])assert.equal((await w.fetch(req(path),e)).status,403)});
 test('Design Studio retains R2 saves and revision-conflict behavior through gateway',async()=>{const e=environment(),id=crypto.randomUUID(),plan={version:1,name:'Test plan',scale:25,bg:null,walls:[],devices:[]};assert.equal((await worker.fetch(req('/design-studio/api/plans','POST',{id,plan}),e)).status,201);const saved=await(await worker.fetch(req('/design-studio/api/plans/'+id),e)).json();assert.equal(saved.plan.name,plan.name);assert.equal((await worker.fetch(req('/design-studio/api/plans/'+id,'PUT',{plan,revision:2}),e)).status,409)});

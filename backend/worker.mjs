@@ -1,3 +1,4 @@
+import {INVENTORY_SCOPE} from './inventory-scope.mjs';
 import {projectManagementApi} from './project-management.mjs';
 export {ChatHub} from './chat-hub.mjs';
 import {weeklyBriefApi,scheduledBrief} from './weeklybrief.mjs';
@@ -95,7 +96,7 @@ export function createWorker(verify=authenticate){return {async scheduled(contro
   if(!db)throw new HttpError(503,'Database not configured.');
   const headers=new Headers(request.headers);
   for(const key of [...headers.keys()])if(key.startsWith('oai-')||['authorization','cf-access-jwt-assertion','cookie','content-length','x-aits-sites-bridge'].includes(key))headers.delete(key);
-  headers.set('oai-authenticated-user-id',user.id);headers.set('oai-authenticated-user-email',user.email);
+  headers.set('oai-authenticated-user-id',app==='inventory'?INVENTORY_SCOPE:user.id);headers.set('oai-authenticated-user-email',user.email);
   // External origin was validated above. Original handlers execute as internal same-origin requests.
   headers.set('Origin',url.origin);
   const body=await limitedBody(request,app==='design-studio'?7_000_000:500_000);
