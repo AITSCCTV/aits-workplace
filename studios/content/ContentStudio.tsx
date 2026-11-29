@@ -346,12 +346,12 @@ export default function ContentStudio() {
               {t("↻ รีเฟรช")}
             </button>
           </header>
-          <BlogPublishing language={language}/>
-          <section className="editorial-calendar" aria-label={language === "en" ? "Weekly content plan" : "แผนคอนเทนต์ประจำสัปดาห์"}>
+          <div className="studio-quick-settings"><BlogPublishing language={language}/>
+          <details className="studio-guide"><summary>{language === "en" ? "Guide" : "คู่มือ"}</summary><div className="blog-settings-panel" aria-label={language === "en" ? "Weekly content plan" : "แผนคอนเทนต์ประจำสัปดาห์"}>
             <strong>{language === "en" ? "2 drafts per week · 08:00 Bangkok time" : "2 ร่างต่อสัปดาห์ · 08:00 เวลาไทย"}</strong>
             <p>{language === "en" ? "Monday: technical smart-home education · Thursday: marketing and buying guides" : "วันจันทร์: ความรู้ทางเทคนิคเกี่ยวกับสมาร์ทโฮม · วันพฤหัสบดี: การตลาดและคำแนะนำการเลือกซื้อ"}</p>
             <small>{language === "en" ? "Review captions and images before posting. Manual research fills the current slot: Monday–Wednesday education; Thursday–Sunday marketing. Existing slots are not duplicated." : "ตรวจทานข้อความและภาพก่อนเผยแพร่ ค้นคว้าเองจะเติมรอบปัจจุบัน: จันทร์–พุธเป็นความรู้ พฤหัสบดี–อาทิตย์เป็นการตลาด โดยไม่สร้างซ้ำรอบที่มีร่างแล้ว"}</small>
-          </section><div className="stats">
+          </div></details></div><div className="stats">
             <div>
               <span>{t("ร่างทั้งหมด")}</span>
               <strong>{drafts.length.toString().padStart(2, "0")}</strong>
