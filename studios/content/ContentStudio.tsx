@@ -351,7 +351,8 @@ export default function ContentStudio() {
             <strong>{language === "en" ? "2 drafts per week · 08:00 Bangkok time" : "2 ร่างต่อสัปดาห์ · 08:00 เวลาไทย"}</strong>
             <p>{language === "en" ? "Monday: technical smart-home education · Thursday: marketing and buying guides" : "วันจันทร์: ความรู้ทางเทคนิคเกี่ยวกับสมาร์ทโฮม · วันพฤหัสบดี: การตลาดและคำแนะนำการเลือกซื้อ"}</p>
             <small>{language === "en" ? "Review captions and images before posting. Manual research fills the current slot: Monday–Wednesday education; Thursday–Sunday marketing. Existing slots are not duplicated." : "ตรวจทานข้อความและภาพก่อนเผยแพร่ ค้นคว้าเองจะเติมรอบปัจจุบัน: จันทร์–พุธเป็นความรู้ พฤหัสบดี–อาทิตย์เป็นการตลาด โดยไม่สร้างซ้ำรอบที่มีร่างแล้ว"}</small>
-          </div></details></div><div className="stats">
+          </div></details></div>
+          {filter === "ALL" && <div className="stats">
             <div>
               <span>{t("ร่างทั้งหมด")}</span>
               <strong>{drafts.length.toString().padStart(2, "0")}</strong>
@@ -395,7 +396,7 @@ export default function ContentStudio() {
                   : t("ยังไม่มีผลตรวจข่าวจากระบบ")}
               </small>
             </div>
-          </div>
+          </div>}
           {!ready && !browserOnly && (
             <div className="notice">
               {status?.[channel === "facebook" ? "facebookConnection" : "instagramConnection"]?.reason === "TOKEN_EXPIRED_OR_INVALID" ? (language === "en" ? `${channelName} access has expired or is invalid. Ask an administrator to renew the connection, then refresh. Your drafts are safe.` : `สิทธิ์เข้าถึง ${channelName} หมดอายุหรือไม่ถูกต้อง ให้ผู้ดูแลต่ออายุการเชื่อมต่อแล้วรีเฟรช ร่างของคุณยังอยู่ครบ`) :
