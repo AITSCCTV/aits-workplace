@@ -43,6 +43,10 @@ export const projectSections=[
  {path:'project-management/',th:'งานและกำหนดการ',en:'Tasks & timelines',tool:'project-management'},
  {path:'project-board/projects/',th:'พื้นที่โครงการ',en:'Project workspace',tool:'projects'},
  {path:'project-board/',th:'ติดตามงานขาย',en:'Sales follow-up',tool:'tasks'},
+ {path:'project-board/approved/',th:'คิวงานอนุมัติ',en:'Approved Work',tool:'tasks'},
+ {path:'project-board/technicians/',th:'ติดตามงานช่าง',en:'Technician Follow-up',tool:'tasks'},
  {path:'project-board/calendar/',th:'ปฏิทิน',en:'Calendar',tool:'calendar'},
+ {path:'project-board/service/',th:'บริการและประกัน',en:'Service & Warranty',tool:'service'},
+ {path:'project-board/guide/',th:'เริ่มต้นที่นี่',en:'Start Here',tool:'project-management'},
 ];
 export function canNavigate(item,session){return !item.tool||!!(item.tool==='admin'?session?.info()?.admin:session?.can(item.tool));}

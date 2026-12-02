@@ -40,3 +40,5 @@ body.aits-tool-locked > :not(.aits-access-gate):not(.aits-login):not(script):not
 .aits-access-gate p{max-width:520px;margin:0;color:#756960}
 .aits-access-gate button{font:inherit;background:#b3212e;color:white;border:0;border-radius:10px;padding:12px 24px;min-height:44px;cursor:pointer}
 .aits-access-gate a{color:#906e51;padding:12px}
+.aits-workflow-guide{margin:16px 32px;padding:14px 18px;border:1px solid #e3dad5;border-radius:12px;background:#fff;color:#302b28;font-size:14px}.aits-workflow-guide summary{cursor:pointer;font-weight:600;min-height:24px}.aits-workflow-guide>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 24px;margin-top:16px}.aits-workflow-guide h3{font-size:12px;color:#906e51;margin:0 0 6px}.aits-workflow-guide p{font-size:13px;line-height:1.7;margin:0}.aits-workflow-guide section:last-child{grid-column:1/-1}@media(max-width:650px){.aits-workflow-guide{margin:12px 14px}.aits-workflow-guide>div{grid-template-columns:1fr}}
+.service-warranties{padding:0 32px 32px;max-width:1400px;margin:auto}@media(max-width:650px){.service-warranties{padding:0 14px 24px}}

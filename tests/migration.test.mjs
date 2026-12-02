@@ -50,3 +50,13 @@ test('Master Navigation sign-in returns to the selected internal tool',async()=>
  window.AITS_SESSION.accept({token:'test-session',email:'employee@example.com'});
  assert.deepEqual(redirects,['/aits-workplace/inventory/?workspace-entry=1']);
 });
+test('workflow views use recorded approval and categories without inferring technician acceptance',async()=>{
+ const {workflowMatches}=await import('../web/project-workflows.mjs');
+ assert.equal(workflowMatches({quoteStage:'waiting',evidence:'customer accepted'},'approved'),false);
+ assert.equal(workflowMatches({quoteStage:'accepted'},'approved'),true);
+ assert.equal(workflowMatches({category:'ใบเสนอราคา / บริการ CCTV',quoteStage:'waiting'},'technicians'),false);
+ assert.equal(workflowMatches({category:'ใบเสนอราคา / บริการ CCTV',quoteStage:'accepted'},'technicians'),true);
+ assert.equal(workflowMatches({category:'ติดตั้ง / ระบบ IT'},'technicians'),true);
+ assert.equal(workflowMatches({category:'งานทั่วไป',next:'ask technician'},'technicians'),false);
+ assert.equal(workflowMatches({formType:'sales'},'sales'),true);
+});
