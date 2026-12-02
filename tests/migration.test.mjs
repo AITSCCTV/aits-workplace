@@ -60,3 +60,12 @@ test('workflow views use recorded approval and categories without inferring tech
  assert.equal(workflowMatches({category:'งานทั่วไป',next:'ask technician'},'technicians'),false);
  assert.equal(workflowMatches({formType:'sales'},'sales'),true);
 });
+test('summary filters use recorded completion and Bangkok deadline dates',async()=>{
+ const {matchesTaskSummary:m}=await import('../web/task-summary.mjs');
+ assert.equal(m({status:'done',due:'2026-01-01'},'overdue','2026-12-02'),false);
+ assert.equal(m({status:'waiting',due:'2026-12-01'},'overdue','2026-12-02'),true);
+ assert.equal(m({status:'todo',due:'2026-12-02'},'overdue','2026-12-02'),false);
+ assert.equal(m({status:'uncertain'},'unfinished','2026-12-02'),true);
+ assert.equal(m({status:'todo'},'overdue','2026-12-02'),false);
+ assert.equal(m({status:'done'},'completed','2026-12-02'),true);
+});
