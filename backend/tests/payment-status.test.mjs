@@ -17,6 +17,8 @@ test('accounting derives unpaid, partial and fully settled amounts without summi
 test('missing references, acceptance alone, duplicate references, old data and ambiguous allocations stay unknown',()=>{
  for(const value of [{task:{...task,quoteRef:''}},{quotes:[]},{documents:[]},{quotes:[...quotes,{...quotes[0],flowaccount_id:'11'}]},{state:{...state,last_error:'failed'}},{state:{...state,synced_at:'2026-12-01T00:00:00Z'}},{payments:[receipt(),receipt()]},{payments:[{...receipt(),ancestors:['3:10','3:11']}]},{documents:[{...documents[0],issue:1}]},{payments:[receipt(-1)]}])assert.equal(resolve(value).status,'unknown',JSON.stringify(value));
  assert.equal(resolve({task:{...task,quoteRef:'QT-1 and QT-2'}}).status,'unknown');
+ assert.equal(resolve({documents:[{...documents[0],status:'paid'}]}).status,'unknown');
+ assert.equal(resolve({documents:[{...documents[0],receiptLinked:true}]}).status,'unknown');
 });
 test('only accepted jobs are enriched, caller payment assertions are ignored, and failures do not break task reads',async()=>{
  const rows=[{...task,payment:{status:'fully_paid'}},{id:'other',quoteStage:'waiting'}];

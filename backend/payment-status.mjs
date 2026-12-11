@@ -19,6 +19,7 @@ export function resolvePayment(task,quotes,documents,payments,state,now=new Date
  const receipts=payments.filter(p=>Array.isArray(p.ancestors)&&p.ancestors.includes(key));
  if(linked.some(d=>d.issue||ancestors(d).filter(k=>k.startsWith('3:')).length>1)||receipts.some(p=>p.ancestors.filter(k=>k.startsWith('3:')).length!==1)||new Set(receipts.map(p=>p.key)).size!==receipts.length)return unknown('ambiguous_payment',asOf);
  if(!linked.some(d=>d.status!=='excluded'&&d.kind!=='billing-notes'))return unknown('no_payment_record',asOf);
+ if(!receipts.length&&linked.some(d=>d.status==='paid'||d.receiptLinked))return unknown('no_payment_record',asOf);
  if(receipts.some(p=>!Number.isFinite(cents(p.amount))||cents(p.amount)<0||!Number.isFinite(cents(p.settledAmount))||cents(p.settledAmount)<0))return unknown('invalid_amount',asOf);
  const paid=receipts.reduce((sum,p)=>sum+cents(p.amount),0),settled=receipts.reduce((sum,p)=>sum+cents(p.settledAmount),0);
  return {status:settled>=total?'fully_paid':paid>0?'deposit_paid':'awaiting_payment',reason:'accounting_record',source:'FlowAccount',asOf,currency:'THB',total:total/100,paid:paid/100,balance:Math.max(0,total-settled)/100,quoteReference:quote.reference_code||quote.id,documentCount:linked.length};
