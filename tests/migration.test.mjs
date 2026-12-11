@@ -69,3 +69,11 @@ test('summary filters use recorded completion and Bangkok deadline dates',async(
  assert.equal(m({status:'todo'},'overdue','2026-12-02'),false);
  assert.equal(m({status:'done'},'completed','2026-12-02'),true);
 });
+test('sales follow-up due uses its own valid date, unresolved decision and unfinished task',async()=>{
+ const {followUpDue}=await import('../web/project-workflows.mjs');
+ const task={formType:'sales',status:'waiting',quoteStage:'waiting',nextFollowUp:'2026-12-12'};
+ for(const quoteStage of ['',undefined,'waiting','followup','uncertain'])assert.equal(followUpDue({...task,quoteStage},'2026-12-12'),true);
+ assert.equal(followUpDue({...task,nextFollowUp:'2026-12-11'},'2026-12-12'),true);
+ for(const fields of [{quoteStage:'accepted'},{quoteStage:'declined'},{quoteStage:'invalid'},{status:'done'},{nextFollowUp:''},{nextFollowUp:'2026-12-13'},{nextFollowUp:'2026-02-30'},{nextFollowUp:'2026-2-3'},{nextFollowUp:undefined,due:'2026-12-01'}])assert.equal(followUpDue({...task,...fields},'2026-12-12'),false,JSON.stringify(fields));
+ assert.equal(followUpDue({status:'todo',category:'internal',nextFollowUp:'2026-12-12'},'2026-12-12'),false);
+});

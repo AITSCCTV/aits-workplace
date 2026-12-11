@@ -41,11 +41,11 @@ export const additionalNavigation=[
 ];
 export const projectSections=[
  {path:'project-board/guide/',th:'เริ่มต้นที่นี่',en:'Start Here',tool:'project-management'},
- {path:'project-management/',th:'งานและกำหนดการ',en:'Tasks & timelines',tool:'project-management'},
- {path:'project-board/projects/',th:'พื้นที่โครงการ',en:'Project workspace',tool:'projects'},
- {path:'project-board/',th:'ติดตามงานขาย',en:'Sales follow-up',tool:'tasks'},
- {path:'project-board/approved/',th:'คิวงานอนุมัติ',en:'Approved Work',tool:'tasks'},
- {path:'project-board/technicians/',th:'ติดตามงานช่าง',en:'Technician Follow-up',tool:'tasks'},
+ {path:'project-management/',th:'งานทั้งหมดและตารางงาน',en:'All Tasks & Schedule',tool:'project-management'},
+ {path:'project-board/projects/',th:'โครงการและความคืบหน้า',en:'Projects & Progress',tool:'projects'},
+ {path:'project-board/',th:'สอบถามและเสนอราคา',en:'Enquiries & Quotations',tool:'tasks'},
+ {path:'project-board/approved/',th:'งานที่ลูกค้ายืนยันแล้ว',en:'Confirmed Orders',tool:'tasks'},
+ {path:'project-board/technicians/',th:'งานสำรวจ ติดตั้ง และบริการ',en:'Site Visits & Field Work',tool:'tasks'},
  {path:'project-board/calendar/',th:'ปฏิทิน',en:'Calendar',tool:'calendar'},
  {path:'project-board/service/',th:'บริการและประกัน',en:'Service & Warranty',tool:'service'},
 ];
