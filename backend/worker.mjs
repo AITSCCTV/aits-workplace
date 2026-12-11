@@ -1,4 +1,6 @@
 import {INVENTORY_SCOPE} from './inventory-scope.mjs';
+import {paymentResponse} from './payment-status.mjs';
+import {syncPaymentQuotes} from './payment-quote-sync.mjs';
 import {projectManagementApi} from './project-management.mjs';
 export {ChatHub} from './chat-hub.mjs';
 import {weeklyBriefApi,scheduledBrief} from './weeklybrief.mjs';
@@ -32,7 +34,7 @@ async function limitedBody(request,limit){
  for(;;){const {done,value}=await reader.read();if(done)break;length+=value.length;if(length>limit){await reader.cancel();throw new HttpError(413,'Request is too large.');}chunks.push(value);}
  const bytes=new Uint8Array(length);let i=0;for(const c of chunks){bytes.set(c,i);i+=c.length;}return bytes;
 }
-export function createWorker(verify=authenticate){return {async scheduled(controller,env,ctx){ctx.waitUntil(Promise.allSettled([syncCalendars(env),scanLine(env),cleanSessions(env),scheduledBrief(env,new Date(controller.scheduledTime||Date.now()))]));},async fetch(request,env){
+export function createWorker(verify=authenticate){return {async scheduled(controller,env,ctx){ctx.waitUntil(Promise.allSettled([syncCalendars(env),scanLine(env),syncPaymentQuotes(env),cleanSessions(env),scheduledBrief(env,new Date(controller.scheduledTime||Date.now()))]));},async fetch(request,env){
  const url=new URL(request.url),origin=request.headers.get('Origin');
  const allowed=env.FRONTEND_ORIGIN==='https://aitscctv.github.io'?env.FRONTEND_ORIGIN:null;
  const cors=origin===allowed;
@@ -126,6 +128,14 @@ export function createWorker(verify=authenticate){return {async scheduled(contro
    const route=app==='inventory'?(path==='/api/stock'?stock:null):routes[path];
    if(!route)throw new HttpError(404,'Not found.');
    if(!route[request.method])throw new HttpError(405,'Method not allowed.');
+   if(app==='project-board'&&path==='/api/tasks'&&request.method==='GET')return paymentResponse(await route.GET(internal),env);
+   if(app==='project-board'&&path==='/mcp'&&request.method==='POST'){
+    let message;try{message=await internal.clone().json()}catch{}
+    const response=await route.POST(internal);
+    if(message?.method==='tools/call'&&message.params?.name==='list_tasks')return paymentResponse(response,env,true);
+    if(message?.method==='tools/list'&&response.ok){const data=await response.json();for(const tool of data.result?.tools||[])if(tool.name==='list_tasks')tool.description+=' Accepted tasks include read-only payment status from the shared accounting feed, matched by exact quoteRef. Unknown is not unpaid. Check payment.asOf and reason; never infer bank verification from LINE messages or slips. Use the exact quotation reference when recording a task.';return json(data)}
+    return response;
+   }
    return route[request.method](internal);
   });return finish(response);
  }catch(e){return finish(json({error:e instanceof HttpError?e.message:'The service could not complete this request.'},e instanceof HttpError?e.status:500));}

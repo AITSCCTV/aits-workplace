@@ -23,9 +23,9 @@ export const workflowGuides = {
  'project-board/approved/': [
   ['เตรียมงานหลังลูกค้ายืนยันสั่งซื้อหรืออนุมัติราคา','Prepare delivery after the customer’s acceptance is recorded.'],
   ['ฝ่ายขาย ผู้ประสานงาน หัวหน้าช่าง และผู้จัดการ','Sales, coordinators, foremen and managers.'],
-  ['ดูหลักฐานอนุมัติ ผู้รับงาน วันที่เข้าหน้างานหรือกำหนดส่ง และขั้นตอนถัดไปที่ยังขาด','Check approval evidence, the responsible person, planned dates and any missing next steps.'],
+  ['ดูหลักฐานอนุมัติ สถานะการชำระเงินและเวลาอัปเดตบัญชี ก่อนยืนยันผู้รับงานและวันเข้าหน้างาน','Check approval evidence, payment status and the accounting update time before confirming technicians and dates.'],
   ['เปิดงานเดิมเพื่อบันทึกผู้รับผิดชอบ วันที่ ขั้นตอนถัดไป และสถานะ แล้วจัดแผนละเอียดในงานและกำหนดการ','Update the existing task’s owner, date, next step and status; use Tasks & Timelines for detailed scheduling.'],
-  ['แสดงเฉพาะงานที่มีสถานะใบเสนอราคา accepted งานที่เสร็จแล้วดูได้ในตัวกรองเสร็จแล้ว การอนุมัติไม่ได้ยืนยันว่าช่างรับงาน','Shows tasks explicitly marked accepted. Completed work is available through the Completed filter. Approval does not confirm technician acceptance.']
+  ['แสดงเฉพาะงานที่มีสถานะใบเสนอราคา accepted งานที่เสร็จแล้วดูได้ในตัวกรองเสร็จแล้ว อนุมัติไม่เท่ากับชำระแล้ว ระบบเชื่อมบัญชีด้วยเลขใบเสนอราคา หากยังไม่ยืนยันไม่ได้แปลว่ายังไม่จ่าย ตรวจเงื่อนไขมัดจำก่อนนัดช่าง','Shows tasks explicitly marked accepted. Completed work is available through the Completed filter. Acceptance does not mean paid. Payment is matched automatically by the exact quotation reference; unknown is not unpaid. Check the agreed deposit before scheduling technicians.']
  ],
  'project-board/technicians/': [
   ['ติดตามงานติดตั้ง บริการ ซ่อม และสำรวจหน้างาน','Follow installation, service, repair and site-survey work.'],
