@@ -24,7 +24,7 @@ test('only accepted jobs are enriched, caller payment assertions are ignored, an
  const rows=[{...task,payment:{status:'fully_paid'}},{id:'other',quoteStage:'waiting'}];
  const result=await attachPayments(rows,{},now);assert.equal(result[0].payment.status,'unknown');assert.deepEqual(result[1],rows[1]);assert.equal(rows[0].payment.status,'fully_paid');
  const e={DB_LINE_ARCHIVE:{prepare(){throw Error('unavailable')}}};assert.equal((await attachPayments(rows,e,now))[0].payment.reason,'accounting_unavailable');
- const rpc=await paymentResponse(Response.json({jsonrpc:'2.0',id:1,result:{content:[{type:'text',text:JSON.stringify(rows)}]}}),{},true);assert.equal(JSON.parse((await rpc.json()).result.content[0].text)[0].payment.status,'unknown');
+ const rpc=await paymentResponse(Response.json({jsonrpc:'2.0',id:1,result:{content:[{type:'text',text:JSON.stringify(rows)}]}}),{},true);assert.equal(JSON.parse((await rpc.json()).result.content[0].text).find(t=>t.id===task.id).payment.status,'unknown');
 });
 test('read-only database projection follows exact quotation links and does not change task revisions',async()=>{
  const sql=new DatabaseSync(':memory:');sql.exec('CREATE TABLE flowaccount_metric_sync(id,active_generation,synced_at,last_error); CREATE TABLE quotations(id,customer_id,flowaccount_id,reference_code,link,amount);CREATE TABLE flowaccount_metric_documents(generation,data);CREATE TABLE flowaccount_metric_payments(generation,data);');

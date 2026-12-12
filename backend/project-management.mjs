@@ -1,3 +1,4 @@
+import {enrichPriorities} from './task-priority.mjs';
 import {assertNoDuplicateTask} from './task-identity.mjs';
 import {HttpError} from './auth.mjs';
 const parse=s=>JSON.parse(s);
@@ -13,7 +14,8 @@ export async function projectManagementApi(request,env,user){
   const result=await db.batch([db.prepare('SELECT id,data,revision,updated FROM tasks ORDER BY updated DESC LIMIT 5001'),db.prepare('SELECT * FROM pm_task_details'),db.prepare('SELECT id,data,revision,updated FROM progress_projects ORDER BY updated DESC LIMIT 1001')]);
   if(result[0].results.length>5000||result[2].results.length>1000)throw new HttpError(413,'Too many records to display safely. Contact the administrator.');
   const projects=result[2].results.map(r=>{const d=parse(r.data);return {id:r.id,name:d.name,customer:d.customer||'',notes:d.notes||'',revision:r.revision,updated:r.updated}}),projectIds=new Set(projects.map(p=>p.id)),meta=new Map(result[1].results.map(m=>[m.task_id,m]));
-  const tasks=result[0].results.map(r=>{const d=parse(r.data),m=meta.get(r.id);return {id:r.id,title:d.title||'',status:d.status||'todo',owner:d.owner||'',description:d.next||'',priority:d.priority||'normal',endDate:d.due||'',startDate:m?.start_date||'',projectId:m?.project_id??(projectIds.has(d.projectRef)?d.projectRef:''),parentId:m?.parent_id||'',assigneeIds:m?parse(m.assignees):[],revision:r.revision,updated:r.updated}});
+  const ranked=await enrichPriorities(result[0].results.map(r=>({...parse(r.data),id:r.id,revision:r.revision,updated:r.updated})),env);
+  const tasks=ranked.map(r=>{const d=r,m=meta.get(r.id);return {createdAt:d.createdAt,lastCustomerAt:d.lastCustomerAt,recordedPriority:d.recordedPriority,prioritySource:d.prioritySource,priorityPending:d.priorityPending,priorityReasonTh:d.priorityReasonTh,priorityReasonEn:d.priorityReasonEn,id:r.id,title:d.title||'',status:d.status||'todo',owner:d.owner||'',description:d.next||'',priority:d.priority||'normal',endDate:d.due||'',startDate:m?.start_date||'',projectId:m?.project_id??(projectIds.has(d.projectRef)?d.projectRef:''),parentId:m?.parent_id||'',assigneeIds:m?parse(m.assignees):[],revision:r.revision,updated:r.updated}});
   return Response.json({tasks,projects,people:await people()});
  }
  if(request.method!=='POST')throw new HttpError(405,'POST is required.');

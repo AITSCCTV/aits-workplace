@@ -1,3 +1,4 @@
+import {enrichPriorities} from './task-priority.mjs';
 import {enrichQuotations} from './live-quotations.mjs';
 // Read-only accounting projection. Task edits cannot assert or overwrite payment facts.
 const normalize=value=>typeof value==='string'?(value.trim().startsWith('https://')?value.trim():value.trim().toUpperCase()):'';
@@ -58,7 +59,7 @@ export async function paymentResponse(response,env,mcp=false){
  const data=await response.json();
  if(mcp){
   if(data.result?.isError)return Response.json(data);
-  for(const item of data.result?.content||[])if(item.type==='text'){const tasks=JSON.parse(item.text);if(Array.isArray(tasks))item.text=JSON.stringify(await enrichQuotations(await attachPayments(tasks,env),env));}
- }else if(Array.isArray(data.tasks))data.tasks=await enrichQuotations(await attachPayments(data.tasks,env),env);
+  for(const item of data.result?.content||[])if(item.type==='text'){const tasks=JSON.parse(item.text);if(Array.isArray(tasks))item.text=JSON.stringify(await enrichPriorities(await enrichQuotations(await attachPayments(tasks,env),env),env));}
+ }else if(Array.isArray(data.tasks))data.tasks=await enrichPriorities(await enrichQuotations(await attachPayments(data.tasks,env),env),env);
  return Response.json(data,{status:response.status,headers:response.headers});
 }
