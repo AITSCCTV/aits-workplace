@@ -1,4 +1,5 @@
 import {enrichPriorities} from './task-priority.mjs';
+import {deleteProject} from './project-delete.mjs';
 import {assertNoDuplicateTask} from './task-identity.mjs';
 import {HttpError} from './auth.mjs';
 const parse=s=>JSON.parse(s);
@@ -21,9 +22,10 @@ export async function projectManagementApi(request,env,user){
  if(request.method!=='POST')throw new HttpError(405,'POST is required.');
  if(!request.headers.get('content-type')?.startsWith('application/json'))throw new HttpError(415,'JSON is required.');
  let b;try{b=await request.json()}catch{throw new HttpError(400,'Invalid JSON.');}
- if(!b||!['task','status','project'].includes(b.operation))throw new HttpError(400,'Unknown operation.');
+ if(!b||!['task','status','project','delete_project'].includes(b.operation))throw new HttpError(400,'Unknown operation.');
  if(!Number.isInteger(b.revision)||b.revision<0)throw new HttpError(400,'Invalid revision.');
  const id=b.id||b.clientId||crypto.randomUUID();if(typeof id!=='string'||!/^[\w-]{1,100}$/.test(id))throw new HttpError(400,'Invalid record ID.');
+ if(b.operation==='delete_project')return deleteProject(db,{...b,id},user);
  if(b.operation==='task'&&!b.id)await assertNoDuplicateTask(db,{...b,customer:clean(b.customer,6000)});
  const table=b.operation==='project'?'progress_projects':'tasks';
  const old=await db.prepare(`SELECT data,revision FROM ${table} WHERE id=?`).bind(id).first();

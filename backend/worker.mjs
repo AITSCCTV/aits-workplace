@@ -81,7 +81,7 @@ export function createWorker(verify=authenticate){return {async scheduled(contro
    const body=part?request.body:await limitedBody(request,32_000);
    return finish(await env.CHAT_HUB.get(env.CHAT_HUB.idFromName('workspace')).fetch(new Request(request.url,{method:request.method,headers,body})));
   }
-  if(url.pathname==='/project-board/api/project-management'){const body=await limitedBody(request,32_000);return finish(await projectManagementApi(new Request(url.href,{method:request.method,headers:request.headers,body}),env,user));}
+  if(url.pathname==='/project-board/api/project-management'){const body=await limitedBody(request,32_000);const response=await projectManagementApi(new Request(url.href,{method:request.method,headers:request.headers,body}),env,user);if(response.ok&&request.method==='POST')try{await notifyTasks(env)}catch{}return finish(response);}
   if(url.pathname==='/project-board/api/weeklybrief'){const body=await limitedBody(request,4096);return finish(await weeklyBriefApi(new Request(url.href,{method:request.method,headers:request.headers,body}),env,user));}
   if(url.pathname==='/project-board/api/roles'){const body=await limitedBody(request,16_000);return finish(await notifyChat(await rolesApi(new Request(url.href,{method:request.method,headers:request.headers,body}),env,user),env));}
   if(url.pathname==='/project-board/api/members'){const body=await limitedBody(request,16_000);return finish(await notifyChat(await membersApi(new Request(url.href,{method:request.method,headers:request.headers,body}),env,user),env));}

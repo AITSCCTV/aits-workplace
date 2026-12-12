@@ -51,3 +51,31 @@ test('explicitly created completed PM tasks count in WeeklyBrief without countin
  const events=[{task_id:'done',at:'2026-11-10T01:00:00.000Z',data:JSON.stringify({before:null,after:{title:'Finished',status:'done'},source:'project-management'})},{task_id:'imported',at:'2026-11-10T01:00:00.000Z',data:JSON.stringify({before:null,after:{status:'done'}})}];
  assert.equal(summarizeBoard([],events,[],new Date('2026-11-16T01:00:00Z')).stats.completedLastWeek,1);
 });
+test('administrator deletes active or complete projects, preserving tasks, assignments and full history',async()=>{
+ for(const actual of [0,1]){const e=environment();seed(e);const db=e.DB_PROJECT_BOARD.sql,admin={...employee,admin:true};
+ const original={name:'Delete example',sites:[{id:'s',stages:[{id:'stage',total:1,actual}]}],quote:{ref:'Q1'},workspace:{materials:[{id:'material',quantity:4}]}};
+ db.prepare('INSERT INTO progress_projects VALUES(?,?,1,?)').run('project',JSON.stringify(original),'2026-12-01');
+ const task=await save(e,{...draft,projectId:'project',assigneeIds:[employee.email]});
+ db.prepare('INSERT INTO tasks VALUES(?,?,1,?)').run('legacy',JSON.stringify({title:'Legacy',status:'done',projectRef:'project',evidence:'Confirmed'}),'2026-12-01');
+ const other=await save(e,{...draft,title:'Unrelated'});
+ const input={operation:'delete_project',id:'project',revision:1,confirmName:'Delete example'};
+ await assert.rejects(projectManagementApi(req(input),e,employee),x=>x.status===403);
+ await assert.rejects(projectManagementApi(req({...input,confirmName:'Wrong'}),e,admin),x=>x.status===400);
+ const result=await(await projectManagementApi(req(input),e,admin)).json();assert.equal(result.retainedTasks,2);assert.equal(db.prepare('SELECT count(*) n FROM progress_projects').get().n,0);
+ const retained=JSON.parse(db.prepare('SELECT data FROM tasks WHERE id=?').get(task.id).data);assert.equal(retained.projectRef,'');assert.equal(retained.status,'todo');
+ const meta=db.prepare('SELECT * FROM pm_task_details WHERE task_id=?').get(task.id);assert.equal(meta.project_id,'');assert.deepEqual(JSON.parse(meta.assignees),[employee.email]);
+ assert.equal(JSON.parse(db.prepare("SELECT data FROM tasks WHERE id='legacy'").get().data).status,'done');assert.equal(db.prepare('SELECT revision FROM tasks WHERE id=?').get(other.id).revision,1);
+ const history=JSON.parse(db.prepare('SELECT data FROM progress_history WHERE project_id=?').get('project').data);assert.deepEqual(history.sites,original.sites);assert.deepEqual(history.workspace,original.workspace);assert.deepEqual(history.quote,original.quote);assert.equal(history._deleted.actor,employee.email);
+ assert.equal(db.prepare("SELECT count(*) n FROM events WHERE json_extract(data,'$.source')='project-deletion'").get().n,2);
+ await assert.rejects(projectManagementApi(req(input),e,admin),x=>x.status===404);
+ await assert.rejects(save(e,{...draft,id:task.id,revision:1,projectId:'project'}),x=>x.status===409);
+ }
+});
+test('stale or concurrent project deletion cannot detach tasks or create deletion history',async()=>{
+ const e=environment();seed(e);const p=await save(e,{operation:'project',revision:0,name:'Keep',customer:'',notes:''}),task=await save(e,{...draft,projectId:p.id}),admin={...employee,admin:true};
+ const input={operation:'delete_project',id:p.id,revision:1,confirmName:'Keep'};
+ await assert.rejects(projectManagementApi(req({...input,revision:0}),e,admin),x=>x.status===409);
+ const batch=e.DB_PROJECT_BOARD.batch.bind(e.DB_PROJECT_BOARD);e.DB_PROJECT_BOARD.batch=async q=>{e.DB_PROJECT_BOARD.sql.prepare('UPDATE progress_projects SET revision=2 WHERE id=?').run(p.id);return batch(q)};
+ await assert.rejects(projectManagementApi(req(input),e,admin),x=>x.status===409);
+ const db=e.DB_PROJECT_BOARD.sql;assert.equal(db.prepare('SELECT project_id FROM pm_task_details WHERE task_id=?').get(task.id).project_id,p.id);assert.equal(db.prepare('SELECT count(*) n FROM progress_history').get().n,1);assert.equal(db.prepare('SELECT revision FROM tasks WHERE id=?').get(task.id).revision,1);
+});
