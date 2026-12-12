@@ -1,3 +1,5 @@
+import {attachTaskProvenance} from './task-provenance.mjs';
+import {attachCustomerProfiles} from './customer-profiles.mjs';
 import {enrichPriorities} from './task-priority.mjs';
 import {enrichQuotations} from './live-quotations.mjs';
 // Read-only accounting projection. Task edits cannot assert or overwrite payment facts.
@@ -59,7 +61,7 @@ export async function paymentResponse(response,env,mcp=false){
  const data=await response.json();
  if(mcp){
   if(data.result?.isError)return Response.json(data);
-  for(const item of data.result?.content||[])if(item.type==='text'){const tasks=JSON.parse(item.text);if(Array.isArray(tasks))item.text=JSON.stringify(await enrichPriorities(await enrichQuotations(await attachPayments(tasks,env),env),env));}
- }else if(Array.isArray(data.tasks))data.tasks=await enrichPriorities(await enrichQuotations(await attachPayments(data.tasks,env),env),env);
+  for(const item of data.result?.content||[])if(item.type==='text'){const tasks=JSON.parse(item.text);if(Array.isArray(tasks))item.text=JSON.stringify(await attachTaskProvenance(await attachCustomerProfiles(await enrichPriorities(await enrichQuotations(await attachPayments(tasks,env),env),env),env),env));}
+ }else if(Array.isArray(data.tasks))data.tasks=await attachTaskProvenance(await attachCustomerProfiles(await enrichPriorities(await enrichQuotations(await attachPayments(data.tasks,env),env),env),env),env);
  return Response.json(data,{status:response.status,headers:response.headers});
 }

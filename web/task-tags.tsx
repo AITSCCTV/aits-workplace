@@ -1,4 +1,5 @@
+import {TaskChangeSummary} from './change-badge';
 import React from 'react';
 import {taskTags} from './task-tags.mjs';
 import './task-tags.css';
-export default function TaskTags({task}:any){const en=(window as any).AITS_I18N?.language()==='en';return <span className="work-tags" data-no-translate aria-label={en?'Task topics':'หัวข้องาน'}>{taskTags(task).map(tag=><span className="work-tag" key={tag.id}>{en?tag.en:tag.th}</span>)}</span>}
+export default function TaskTags({task}:any){const en=(window as any).AITS_I18N?.language()==='en';return <span className="work-tags" data-no-translate aria-label={en?'Task topics':'หัวข้องาน'}><TaskChangeSummary task={task}/>{taskTags(task).map(tag=><span className="work-tag" key={tag.id}>{en?tag.en:tag.th}</span>)}</span>}

@@ -1,4 +1,3 @@
-import {attachCustomerProfiles} from './customer-profiles.mjs';
 import {paymentResponse} from './payment-status.mjs';
 import {deleteProject} from './project-delete.mjs';
 import {assertNoDuplicateTask} from './task-identity.mjs';
@@ -18,7 +17,7 @@ export async function projectManagementApi(request,env,user){
   const projects=result[2].results.map(r=>{const d=parse(r.data);return {id:r.id,name:d.name,customer:d.customer||'',notes:d.notes||'',revision:r.revision,updated:r.updated}}),projectIds=new Set(projects.map(p=>p.id)),meta=new Map(result[1].results.map(m=>[m.task_id,m]));
   const ranked=result[0].results.map(r=>({...parse(r.data),id:r.id,revision:r.revision,updated:r.updated}));
   const tasks=ranked.map(r=>{const d=r,m=meta.get(r.id);return {...d,createdAt:d.createdAt,lastCustomerAt:d.lastCustomerAt,recordedPriority:d.recordedPriority,prioritySource:d.prioritySource,priorityPending:d.priorityPending,priorityReasonTh:d.priorityReasonTh,priorityReasonEn:d.priorityReasonEn,id:r.id,title:d.title||'',status:d.status||'todo',owner:d.owner||'',description:d.next||'',priority:d.priority||'normal',endDate:d.due||'',startDate:m?.start_date||'',projectId:m?.project_id??(projectIds.has(d.projectRef)?d.projectRef:''),parentId:m?.parent_id||'',assigneeIds:m?parse(m.assignees):[],revision:r.revision,updated:r.updated}});
-  return paymentResponse(Response.json({tasks:await attachCustomerProfiles(tasks,env),projects,people:await people()}),env);
+  return paymentResponse(Response.json({tasks,projects,people:await people()}),env);
  }
  if(request.method!=='POST')throw new HttpError(405,'POST is required.');
  if(!request.headers.get('content-type')?.startsWith('application/json'))throw new HttpError(415,'JSON is required.');

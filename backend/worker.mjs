@@ -1,3 +1,4 @@
+import {projectProvenanceResponse} from './task-provenance.mjs';
 import {syncCustomerProfiles} from './customer-profiles.mjs';
 import {classifyPriorities} from './task-priority.mjs';
 import {refreshActiveQuotes,applyLiveQuote,notifyTasks} from './live-work.mjs';
@@ -147,6 +148,7 @@ export function createWorker(verify=authenticate){return {async scheduled(contro
    const route=app==='inventory'?(path==='/api/stock'?stock:null):routes[path];
    if(!route)throw new HttpError(404,'Not found.');
    if(!route[request.method])throw new HttpError(405,'Method not allowed.');
+   if(app==='project-board'&&path==='/api/projects'&&request.method==='GET')return projectProvenanceResponse(await route.GET(internal),env);
    if(app==='project-board'&&path==='/api/tasks'&&request.method==='GET')return paymentResponse(await route.GET(internal),env);
    if(app==='project-board'&&path==='/mcp'&&request.method==='POST'){
     let message;try{message=await internal.clone().json()}catch{}

@@ -1,0 +1,5 @@
+import React from 'react';
+import './change-badge.css';
+const en=()=>(window as any).AITS_I18N?.language()==='en';
+export default function ChangeBadge({change}:any){if(!change)return null;const ai=change.kind==='ai',action=change.action==='added'?(en()?'added':'เพิ่ม'):change.action==='reviewed'?(en()?'reviewed':'ตรวจแล้ว'):(en()?'updated':'อัปเดต');const label=(ai?'AI':en()?'Auto':'อัตโนมัติ')+' · '+action;return <span data-no-translate className={'change-badge '+(ai?'ai':'automatic')} title={[label,change.source,change.at||change.reviewedAt].filter(Boolean).join(' · ')}>{label}</span>}
+export function TaskChangeSummary({task}:any){const changes=Object.values(task.provenance||{}) as any[];for(const evidence of Object.values(task.customerProfile?.evidence||{}) as any[])changes.push({kind:'ai',action:'added',...evidence});if(task.prioritySource==='ai')changes.push({kind:'ai',action:'updated',source:en()?'Priority':'ความสำคัญ'});const change=changes.find(c=>c.kind==='ai'&&c.action==='updated')||changes.find(c=>c.kind==='ai')||changes[0];return change?<ChangeBadge change={change}/>:null}
