@@ -1,3 +1,4 @@
+import {syncTaskStatuses,statusAutomationApi} from './status-automation.mjs';
 import {INVENTORY_SCOPE} from './inventory-scope.mjs';
 import {paymentResponse} from './payment-status.mjs';
 import {syncPaymentQuotes} from './payment-quote-sync.mjs';
@@ -34,7 +35,7 @@ async function limitedBody(request,limit){
  for(;;){const {done,value}=await reader.read();if(done)break;length+=value.length;if(length>limit){await reader.cancel();throw new HttpError(413,'Request is too large.');}chunks.push(value);}
  const bytes=new Uint8Array(length);let i=0;for(const c of chunks){bytes.set(c,i);i+=c.length;}return bytes;
 }
-export function createWorker(verify=authenticate){return {async scheduled(controller,env,ctx){ctx.waitUntil(Promise.allSettled([syncCalendars(env),scanLine(env),syncPaymentQuotes(env),cleanSessions(env),scheduledBrief(env,new Date(controller.scheduledTime||Date.now()))]));},async fetch(request,env){
+export function createWorker(verify=authenticate){return {async scheduled(controller,env,ctx){ctx.waitUntil(Promise.allSettled([syncCalendars(env),scanLine(env).then(()=>syncTaskStatuses(env)),syncPaymentQuotes(env),cleanSessions(env),scheduledBrief(env,new Date(controller.scheduledTime||Date.now()))]));},async fetch(request,env){
  const url=new URL(request.url),origin=request.headers.get('Origin');
  const allowed=env.FRONTEND_ORIGIN==='https://aitscctv.github.io'?env.FRONTEND_ORIGIN:null;
  const cors=origin===allowed;
@@ -116,6 +117,7 @@ export function createWorker(verify=authenticate){return {async scheduled(contro
    if(app==='project-board'&&path==='/api/assistant')return assistantApi(internal,env,user);
    if(app==='project-board'&&path==='/api/line/chat')return lineChat(internal,env,user);
    if(app==='project-board'&&path==='/api/line')return readArchive(internal,env);
+   if(app==='project-board'&&path==='/api/status-automation')return statusAutomationApi(internal,env,user);
    if(app==='project-board'&&path==='/api/review')return reviewApi(internal,env,user);
    if(app==='project-board'&&path==='/api/sync-calendar'){
     if(request.method!=='POST')throw new HttpError(405,'POST is required.');

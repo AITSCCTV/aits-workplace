@@ -3,7 +3,7 @@ import {HttpError} from './auth.mjs';
 export function suggestMessage(row){
  if(!['user','staff','admin'].includes(row.sender)||row.message_type!=='text'||typeof row.message!=='string')return null;
  const message=row.message.trim();
- if(message.length<12||!/(ติดตั้ง|ใบเสนอราคา|สำรวจ|นัด|ซ่อม|ตรวจสอบ|จัดส่ง|อุปกรณ์|กำหนด|เสร็จ|เลื่อน|ยกเลิก|follow.?up|install|quotation|quote|repair|schedule|deliver|complete|cancel)/i.test(message))return null;
+ if(message.length<12||!/(ติดตั้ง|ใบเสนอราคา|สำรวจ|นัด|ซ่อม|ตรวจสอบ|จัดส่ง|อุปกรณ์|กำหนด|เสร็จ|เลื่อน|ยกเลิก|follow.?up|install|quotation|quote|repair|schedule|deliver|complete|cancel|ยืนยันสั่งซื้อ|ไม่สั่งซื้อ|อนุมัติ|ปฏิเสธ|รอวัสดุ|รอลูกค้า|รอชำระเงิน|เริ่มงาน|ดำเนินงาน|accepted|declined|work started|waiting for)/i.test(message))return null;
  // Capture evidence, not a claim that the event or completion actually happened.
  return {title:message.split('\n')[0].slice(0,220),customer:row.customer_name||'',next:message.slice(0,6000),status:'uncertain',method:'keyword_review',requiresReview:true};
 }
