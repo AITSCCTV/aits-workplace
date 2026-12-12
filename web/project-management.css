@@ -3,3 +3,6 @@
 .pm-app .pm-delete-project{color:#b3212e;border-color:#b3212e;background:white;margin:0 0 12px}
 
 .pm-card.pm-card-dragging,.pm-drop-space{border:2px dashed #b99a70;background:#b99a7010;border-radius:10px;box-shadow:none}.pm-card.pm-card-dragging>*{visibility:hidden}.pm-drop-space{margin-bottom:12px;min-height:100px}.pm-notice{display:flex;align-items:center;justify-content:space-between;gap:16px}.pm-notice>button{flex-shrink:0}
+
+.pm-list-layout-controls{display:flex;justify-content:flex-end;align-items:center;gap:12px;margin-bottom:8px;color:#8b817a;font-size:11px}.pm-table{table-layout:fixed;width:var(--pm-table-width);min-width:100%}.pm-table th{text-align:center;position:relative}.pm-table td{overflow-wrap:anywhere}.pm-table td:first-child,.pm-table .pm-owner,.pm-table .pm-tags-cell{min-width:0;max-width:none}.pm-column-resize{position:absolute;right:-5px;top:0;bottom:0;width:12px;cursor:col-resize;touch-action:none;z-index:2}.pm-column-resize:after{content:'';position:absolute;left:5px;top:25%;bottom:25%;width:2px;background:#d8ccc5}.pm-column-resize:hover:after,.pm-column-resize:focus:after{background:#b52831}.pm-column-resize:focus-visible{outline:2px solid #b52831;outline-offset:-2px}
+@media(max-width:600px){.pm-list-layout-controls,.pm-table colgroup{display:none}.aits-ui .pm-table{width:100%;min-width:0}.pm-table .pm-column-resize{display:none}}

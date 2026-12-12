@@ -88,3 +88,17 @@ test('shared task editor preserves and edits customer, quote and evidence fields
  await assert.rejects(save(e,{...draft,quoteStage:'accepted'}),err=>err.status===400);
  await assert.rejects(save(e,{...draft,source:'javascript:alert(1)'}),err=>err.status===400);
 });
+
+test('manual tags round-trip across tasks, preserve on status updates, validate and reset',async()=>{
+ const e=environment();seed(e);const task=await save(e,{...draft,manualTags:[' AP ','AP','Custom']});
+ let rows=await save(e);assert.deepEqual(rows.tasks[0].manualTags,['AP','Custom']);
+ await save(e,{operation:'status',id:task.id,revision:1,status:'doing'});
+ rows=await save(e);assert.deepEqual(rows.tasks[0].manualTags,['AP','Custom']);
+ await assert.rejects(save(e,{...draft,id:task.id,revision:1,manualTags:[]}),err=>err.status===409);
+ for(const manualTags of [[''],['x'.repeat(41)],Array(21).fill('AP'),['bad\nlabel'],'AP',[23]])await assert.rejects(save(e,{...draft,id:task.id,revision:2,manualTags}),err=>err.status===400);
+ await save(e,{...draft,id:task.id,revision:2,manualTags:[]});
+ rows=await save(e);assert.deepEqual(rows.tasks[0].manualTags,[]);
+ await save(e,{...draft,id:task.id,revision:3,manualTags:null});
+ rows=await save(e);assert.equal(rows.tasks[0].manualTags,null);
+ const event=JSON.parse(e.DB_PROJECT_BOARD.sql.prepare('SELECT data FROM events WHERE task_id=? ORDER BY rowid DESC LIMIT 1').get(task.id).data);assert.deepEqual(event.before.manualTags,[]);assert.equal(event.after.manualTags,null);
+});

@@ -18,3 +18,10 @@ test('preview recognizes smart home details and equipment recorded in evidence',
  assert.deepEqual(names({title:'แจ้งติดตั้ง 18 ธ.ค.',next:'วงจร Tuya/Zigbee'}),['Smart Home','Installation']);
  assert.deepEqual(names({title:'Customer site work',evidence:'Confirmed CCTV and Router scope'}),['CCTV','Router']);
 });
+
+test('manual tags override inferred tags, support removal and can revert to automatic',()=>{
+ assert.deepEqual(names({title:'CCTV installation',manualTags:['AP','Custom label']}),['AP','Custom label']);
+ assert.deepEqual(names({title:'CCTV installation',manualTags:[]}),[]);
+ assert.deepEqual(names({title:'CCTV installation',manualTags:null}),['CCTV','Installation']);
+ assert.equal(tagSearch({manualTags:['Router']}).includes('Router'),true);
+});

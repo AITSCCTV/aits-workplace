@@ -56,6 +56,10 @@ export async function projectManagementApi(request,env,user){
    for(const key of ['quoteSentAt','nextFollowUp'])if(!validDate(data[key]))throw new HttpError(400,'Check quotation and follow-up dates.');
    if(['accepted','declined'].includes(data.quoteStage)&&!data.orderEvidence?.trim())throw new HttpError(400,'Enter evidence for the customer decision.');
    if(data.source){try{if(new URL(data.source).protocol!=='https:')throw Error()}catch{throw new HttpError(400,'Evidence link must use HTTPS.')}}
+   if(Object.hasOwn(b,'manualTags')){
+    if(b.manualTags!==null&&(!Array.isArray(b.manualTags)||b.manualTags.length>20||b.manualTags.some(tag=>typeof tag!=='string'||!tag.trim()||tag.trim().length>40||/[\x00-\x1f\x7f]/.test(tag))))throw new HttpError(400,'Use up to 20 tags, each 1–40 characters.');
+    data.manualTags=b.manualTags===null?null:[...new Map(b.manualTags.map(tag=>[tag.trim().toLowerCase(),tag.trim()])).values()];
+   }
    data.next=clean(b.description,6000);data.priority=b.priority;data.due=b.endDate;
    if(b.replaceOwner||!old&&assignees.length)data.owner=assignees.map(email=>employees.find(p=>p.email===email).name).join(' + ');
    if(projectId||previousMeta?.project_id||b.replaceProject||!old)data.projectRef=projectId;
