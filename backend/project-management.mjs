@@ -1,4 +1,5 @@
-import {enrichPriorities} from './task-priority.mjs';
+import {attachCustomerProfiles} from './customer-profiles.mjs';
+import {paymentResponse} from './payment-status.mjs';
 import {deleteProject} from './project-delete.mjs';
 import {assertNoDuplicateTask} from './task-identity.mjs';
 import {HttpError} from './auth.mjs';
@@ -15,9 +16,9 @@ export async function projectManagementApi(request,env,user){
   const result=await db.batch([db.prepare('SELECT id,data,revision,updated FROM tasks ORDER BY updated DESC LIMIT 5001'),db.prepare('SELECT * FROM pm_task_details'),db.prepare('SELECT id,data,revision,updated FROM progress_projects ORDER BY updated DESC LIMIT 1001')]);
   if(result[0].results.length>5000||result[2].results.length>1000)throw new HttpError(413,'Too many records to display safely. Contact the administrator.');
   const projects=result[2].results.map(r=>{const d=parse(r.data);return {id:r.id,name:d.name,customer:d.customer||'',notes:d.notes||'',revision:r.revision,updated:r.updated}}),projectIds=new Set(projects.map(p=>p.id)),meta=new Map(result[1].results.map(m=>[m.task_id,m]));
-  const ranked=await enrichPriorities(result[0].results.map(r=>({...parse(r.data),id:r.id,revision:r.revision,updated:r.updated})),env);
-  const tasks=ranked.map(r=>{const d=r,m=meta.get(r.id);return {createdAt:d.createdAt,lastCustomerAt:d.lastCustomerAt,recordedPriority:d.recordedPriority,prioritySource:d.prioritySource,priorityPending:d.priorityPending,priorityReasonTh:d.priorityReasonTh,priorityReasonEn:d.priorityReasonEn,id:r.id,title:d.title||'',status:d.status||'todo',owner:d.owner||'',description:d.next||'',priority:d.priority||'normal',endDate:d.due||'',startDate:m?.start_date||'',projectId:m?.project_id??(projectIds.has(d.projectRef)?d.projectRef:''),parentId:m?.parent_id||'',assigneeIds:m?parse(m.assignees):[],revision:r.revision,updated:r.updated}});
-  return Response.json({tasks,projects,people:await people()});
+  const ranked=result[0].results.map(r=>({...parse(r.data),id:r.id,revision:r.revision,updated:r.updated}));
+  const tasks=ranked.map(r=>{const d=r,m=meta.get(r.id);return {...d,createdAt:d.createdAt,lastCustomerAt:d.lastCustomerAt,recordedPriority:d.recordedPriority,prioritySource:d.prioritySource,priorityPending:d.priorityPending,priorityReasonTh:d.priorityReasonTh,priorityReasonEn:d.priorityReasonEn,id:r.id,title:d.title||'',status:d.status||'todo',owner:d.owner||'',description:d.next||'',priority:d.priority||'normal',endDate:d.due||'',startDate:m?.start_date||'',projectId:m?.project_id??(projectIds.has(d.projectRef)?d.projectRef:''),parentId:m?.parent_id||'',assigneeIds:m?parse(m.assignees):[],revision:r.revision,updated:r.updated}});
+  return paymentResponse(Response.json({tasks:await attachCustomerProfiles(tasks,env),projects,people:await people()}),env);
  }
  if(request.method!=='POST')throw new HttpError(405,'POST is required.');
  if(!request.headers.get('content-type')?.startsWith('application/json'))throw new HttpError(415,'JSON is required.');
@@ -51,8 +52,13 @@ export async function projectManagementApi(request,env,user){
    let ancestor=parentId;const visited=new Set([id]);while(ancestor){if(visited.has(ancestor))throw new HttpError(400,'A task cannot be its own ancestor.');visited.add(ancestor);ancestor=parents.get(ancestor)||'';}
    const employees=await people();if(!Array.isArray(b.assigneeIds)||b.assigneeIds.length>30||b.assigneeIds.some(email=>!employees.some(p=>p.email===email)))throw new HttpError(400,'Choose enabled employees.');
    const assignees=[...new Set(b.assigneeIds)],previousMeta=await db.prepare('SELECT * FROM pm_task_details WHERE task_id=?').bind(id).first();
+   for(const key of ['customer','category','owner','evidence','source','quoteStage','quoteSentAt','quoteRef','nextFollowUp','orderEvidence'])if(typeof b[key]==='string')data[key]=clean(b[key],key==='evidence'?60000:6000);
+   if(data.quoteStage&&!['waiting','followup','accepted','declined','uncertain'].includes(data.quoteStage))throw new HttpError(400,'Invalid quotation outcome.');
+   for(const key of ['quoteSentAt','nextFollowUp'])if(!validDate(data[key]))throw new HttpError(400,'Check quotation and follow-up dates.');
+   if(['accepted','declined'].includes(data.quoteStage)&&!data.orderEvidence?.trim())throw new HttpError(400,'Enter evidence for the customer decision.');
+   if(data.source){try{if(new URL(data.source).protocol!=='https:')throw Error()}catch{throw new HttpError(400,'Evidence link must use HTTPS.')}}
    data.next=clean(b.description,6000);data.priority=b.priority;data.due=b.endDate;
-   if(b.replaceOwner||!old)data.owner=assignees.map(email=>employees.find(p=>p.email===email).name).join(' + ');
+   if(b.replaceOwner||!old&&assignees.length)data.owner=assignees.map(email=>employees.find(p=>p.email===email).name).join(' + ');
    if(projectId||previousMeta?.project_id||b.replaceProject||!old)data.projectRef=projectId;
    metadata={projectId,parentId,assignees,startDate:b.startDate};
   }

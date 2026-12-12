@@ -79,3 +79,12 @@ test('stale or concurrent project deletion cannot detach tasks or create deletio
  await assert.rejects(projectManagementApi(req(input),e,admin),x=>x.status===409);
  const db=e.DB_PROJECT_BOARD.sql;assert.equal(db.prepare('SELECT project_id FROM pm_task_details WHERE task_id=?').get(task.id).project_id,p.id);assert.equal(db.prepare('SELECT count(*) n FROM progress_history').get().n,1);assert.equal(db.prepare('SELECT revision FROM tasks WHERE id=?').get(task.id).revision,1);
 });
+
+test('shared task editor preserves and edits customer, quote and evidence fields',async()=>{
+ const e=environment();seed(e);const first=await save(e,{...draft,customer:'Example customer',category:'Installation',quoteStage:'accepted',quoteRef:'QT-123',orderEvidence:'Customer accepted QT-123',quoteSentAt:'2026-12-01',nextFollowUp:'2026-12-15',evidence:'Site confirmed',source:'https://example.com/evidence'});
+ const data=await save(e),task=data.tasks.find(t=>t.id===first.id);assert.equal(task.customer,'Example customer');assert.equal(task.quoteRef,'QT-123');assert.equal(task.evidence,'Site confirmed');
+ await save(e,{...draft,id:first.id,revision:first.revision,customer:'Updated customer'});
+ const saved=JSON.parse(e.DB_PROJECT_BOARD.sql.prepare('SELECT data FROM tasks WHERE id=?').get(first.id).data);assert.equal(saved.quoteStage,'accepted');assert.equal(saved.customer,'Updated customer');
+ await assert.rejects(save(e,{...draft,quoteStage:'accepted'}),err=>err.status===400);
+ await assert.rejects(save(e,{...draft,source:'javascript:alert(1)'}),err=>err.status===400);
+});

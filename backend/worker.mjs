@@ -1,3 +1,4 @@
+import {syncCustomerProfiles} from './customer-profiles.mjs';
 import {classifyPriorities} from './task-priority.mjs';
 import {refreshActiveQuotes,applyLiveQuote,notifyTasks} from './live-work.mjs';
 import {quotationApi,quoteCatalogue,matchQuote} from './live-quotations.mjs';
@@ -38,7 +39,7 @@ async function limitedBody(request,limit){
  for(;;){const {done,value}=await reader.read();if(done)break;length+=value.length;if(length>limit){await reader.cancel();throw new HttpError(413,'Request is too large.');}chunks.push(value);}
  const bytes=new Uint8Array(length);let i=0;for(const c of chunks){bytes.set(c,i);i+=c.length;}return bytes;
 }
-export function createWorker(verify=authenticate){return {async scheduled(controller,env,ctx){if(controller.cron==='* * * * *'){ctx.waitUntil(Promise.allSettled([refreshActiveQuotes(env),classifyPriorities(env).then(r=>r.classified?notifyTasks(env):null)]));return;}ctx.waitUntil(Promise.allSettled([syncCalendars(env),scanLine(env).then(()=>syncTaskStatuses(env)),syncPaymentQuotes(env),cleanSessions(env),scheduledBrief(env,new Date(controller.scheduledTime||Date.now()))]));},async fetch(request,env){
+export function createWorker(verify=authenticate){return {async scheduled(controller,env,ctx){if(controller.cron==='* * * * *'){ctx.waitUntil(Promise.allSettled([syncCustomerProfiles(env).then(r=>r.updated?notifyTasks(env):null),refreshActiveQuotes(env),classifyPriorities(env).then(r=>r.classified?notifyTasks(env):null)]));return;}ctx.waitUntil(Promise.allSettled([syncCalendars(env),scanLine(env).then(()=>syncTaskStatuses(env)),syncPaymentQuotes(env),cleanSessions(env),scheduledBrief(env,new Date(controller.scheduledTime||Date.now()))]));},async fetch(request,env){
  const url=new URL(request.url),origin=request.headers.get('Origin');
  const allowed=env.FRONTEND_ORIGIN==='https://aitscctv.github.io'?env.FRONTEND_ORIGIN:null;
  const cors=origin===allowed;
@@ -81,7 +82,7 @@ export function createWorker(verify=authenticate){return {async scheduled(contro
    const body=part?request.body:await limitedBody(request,32_000);
    return finish(await env.CHAT_HUB.get(env.CHAT_HUB.idFromName('workspace')).fetch(new Request(request.url,{method:request.method,headers,body})));
   }
-  if(url.pathname==='/project-board/api/project-management'){const body=await limitedBody(request,32_000);const response=await projectManagementApi(new Request(url.href,{method:request.method,headers:request.headers,body}),env,user);if(response.ok&&request.method==='POST')try{await notifyTasks(env)}catch{}return finish(response);}
+  if(url.pathname==='/project-board/api/project-management'){const body=await limitedBody(request,256_000);const response=await projectManagementApi(new Request(url.href,{method:request.method,headers:request.headers,body}),env,user);if(response.ok&&request.method==='POST')try{await notifyTasks(env)}catch{}return finish(response);}
   if(url.pathname==='/project-board/api/weeklybrief'){const body=await limitedBody(request,4096);return finish(await weeklyBriefApi(new Request(url.href,{method:request.method,headers:request.headers,body}),env,user));}
   if(url.pathname==='/project-board/api/roles'){const body=await limitedBody(request,16_000);return finish(await notifyChat(await rolesApi(new Request(url.href,{method:request.method,headers:request.headers,body}),env,user),env));}
   if(url.pathname==='/project-board/api/members'){const body=await limitedBody(request,16_000);return finish(await notifyChat(await membersApi(new Request(url.href,{method:request.method,headers:request.headers,body}),env,user),env));}
