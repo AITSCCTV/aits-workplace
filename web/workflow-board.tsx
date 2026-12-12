@@ -20,7 +20,7 @@ function App(){
  const editing=useRef(false);editing.current=!!editor;
  useEffect(()=>{if(!ready||guide)return;return subscribeTasks(()=>{if(editing.current)setSourceChanged(true);else load().catch(e=>setError(e.message))},setLive)},[ready,guide]);
  function updateEditor(value:any){setEditor(value);setEditorDirty(true)}
- async function refreshEditor(){const r=await fetch('/api/tasks'),d=await r.json();if(!r.ok)throw Error(d.error);setTasks(d.tasks);setEditor(d.tasks.find((x:any)=>x.id===editor.id));setEditorDirty(false);setSourceChanged(false)}
+ async function refreshEditor(){const r=await fetch('/api/tasks'),d=await r.json();if(!r.ok)throw Error(d.error);setTasks(d.tasks);const fresh=d.tasks.find((x:any)=>x.id===editor.id);setEditor(fresh?{...fresh,quoteRef:fresh.quotation?.reference||fresh.quoteRef}:null);setEditorDirty(false);setSourceChanged(false)}
  const section=projectSections.find(s=>s.path===path),title=section?t(section.th,section.en):t('สอบถามและเสนอราคา','Enquiries & Quotations');
  async function load(){setError('');const r=await fetch('/api/tasks');const d=await r.json();if(!r.ok)throw Error(d.error||t('โหลดไม่สำเร็จ','Unable to load work'));setTasks(d.tasks);setReady(true)}
  useEffect(()=>{w.AITS_SESSION.ready.then(()=>{if(guide){setReady(true);return}if(w.AITS_SESSION.can('tasks'))return load()}).catch((e:any)=>setError(e.message));const update=()=>render(x=>x+1);window.addEventListener('aits-language-change',update);return()=>window.removeEventListener('aits-language-change',update)},[]);
