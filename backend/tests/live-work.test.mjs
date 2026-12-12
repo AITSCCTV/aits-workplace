@@ -6,6 +6,16 @@ import {duplicateTask} from '../task-identity.mjs';
 import {createWorker} from '../dist/worker.js';
 import {matchQuote,safeQuoteLink,readQuoteGraph} from '../live-quotations.mjs';
 import {linkedCustomer} from '../status-automation.mjs';
+import {applyLiveQuote} from '../live-work.mjs';
+test('internal document approval and rejection do not assert customer decisions',async()=>{
+ const task={id:'t1',revision:1,updated:'2026-12-01',data:JSON.stringify({status:'waiting',quoteStage:'followup',quoteRef:'QT1'})};
+ const db={prepare(sql){return {bind(){return this},async all(){return {results:sql.startsWith('SELECT id,data')?[task]:[]}},async first(){return sql.includes('payment_quote_catalog')?{data:JSON.stringify([{flowaccount_id:'1',reference_code:'QT1'}])}:null}}},batch(){throw Error('Must not mutate task')}};
+ for(const status of ['approved','approvedAndProcessed','rejected'])assert.equal(await applyLiveQuote({DB_PROJECT_BOARD:db,DB_LINE_ARCHIVE:db},{id:'1'},{status,asOf:'2026-12-12T12:00:00Z',payment:{status:'unknown'}}),false);
+});
+test('a receipt shared with another invoice cannot be counted in full for one quotation',async()=>{
+ const records={quotations:{documentId:1,documentSerial:'QT1',grandTotal:100,statusString:'approved',referencedToMe:[{referenceId:1,documentType:7,documentId:2}]},'tax-invoices':{documentId:2,grandTotal:100,statusString:'paid',referencedByMe:[{documentId:2,referenceId:1,referenceDocumentType:3}],referencedToMe:[{referenceId:2,documentType:9,documentId:3}]},receipts:{documentId:3,grandTotal:300,statusString:'paid',referencedByMe:[{documentId:3,referenceId:2,referenceDocumentType:7},{documentId:3,referenceId:4,referenceDocumentType:7}],payments:{collected:300,paymentDate:'2026-12-12'}}};
+ const result=await readQuoteGraph({id:'1'},async kind=>records[kind]);assert.equal(result.payment.status,'unknown');assert.equal(result.payment.reason,'ambiguous_payment');
+});
 test('dated imports reuse work identity while distinct customer jobs remain separate',()=>{
  const old={id:'customer-installation-20261211',customer:'Example',title:'Install AP',quoteRef:'QT1'};
  assert.equal(duplicateTask({...old,id:'customer-installation-20261212'},[old]),old);

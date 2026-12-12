@@ -37,7 +37,11 @@ export async function readQuoteGraph(quote,read,now=new Date()){
  const enqueue=(record)=>{for(const r of record.referencedToMe||[]){if(String(r.referenceId)!==String(record.documentId))continue;const type=String(r.documentType),id=String(r.documentId);if(!kinds[type]||!/^\d+$/.test(id))throw Error('Unsupported linked document');if(!seen.has(type+':'+id)){seen.add(type+':'+id);queue.push([type,id]);}}};
  enqueue(raw);for(let i=0;i<queue.length;i++){if(i>=20)throw Error('Too many linked documents');const [type,id]=queue[i],record=await read(kinds[type],id);if(String(record.documentId)!==id)throw Error('Mismatched document');documents.push(normalizeAccountingDocument(kinds[type],record));enqueue(record);}
  const reconciled=reconcileAccountingDocuments(documents),asOf=now.toISOString();
- const payment=resolvePayment({quoteRef:raw.documentSerial},[{id:'3:'+quote.id,flowaccount_id:quote.id,reference_code:raw.documentSerial,customer_id:quote.customerId||'accounting',amount:Number(raw.grandTotal),excluded:[true,1,"true","1"].includes(raw.isDelete)||['void','deleted','rejected'].includes(raw.statusString)}],reconciled.documents,reconciled.payments,{active_generation:'live',synced_at:asOf},now);
+ const known=new Set(['3:'+quote.id,...documents.map(d=>d.key)]);
+ // A combined receipt can reference invoices outside this quotation's graph.
+ // Its total cannot be attributed to each quote independently.
+ const incomplete=documents.some(d=>d.parents.some(p=>!known.has(p)));
+ const payment=incomplete?{status:'unknown',reason:'ambiguous_payment',source:'FlowAccount',currency:'THB',asOf}:resolvePayment({quoteRef:raw.documentSerial},[{id:'3:'+quote.id,flowaccount_id:quote.id,reference_code:raw.documentSerial,customer_id:quote.customerId||'accounting',amount:Number(raw.grandTotal),excluded:[true,1,"true","1"].includes(raw.isDelete)||['void','deleted','rejected'].includes(raw.statusString)}],reconciled.documents,reconciled.payments,{active_generation:'live',synced_at:asOf},now);
  return {reference:raw.documentSerial,status:[true,1,'true','1'].includes(raw.isDelete)?'deleted':String(raw.statusString||''),payment,asOf};
 }
 export async function refreshQuote(env,quote,{manual=false,fetcher=fetch,now=new Date()}={}){

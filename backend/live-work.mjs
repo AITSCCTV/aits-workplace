@@ -22,8 +22,8 @@ export async function applyLiveQuote(env,quote,data,now=new Date()){
  const db=env.DB_PROJECT_BOARD,all=await tasks(db),catalog=await quoteCatalogue(env),matched=all.filter(t=>matchQuote(t.quoteRef,catalog)?.id===quote.id);if(matched.length!==1)return false;
  const task=matched[0],pref=await db.prepare('SELECT * FROM status_automation_preferences WHERE task_id=?').bind(task.id).first();if(pref?.enabled===0||task.status==='done'||Date.parse(task.updated)>=Date.parse(data.asOf))return false;
  let patch=accountingStatusChange(task,data.payment,pref?.updated_at||'');
- if(['approved','approvedAndProcessed'].includes(data.status)&&!['accepted','declined'].includes(task.quoteStage))patch={...patch,quoteStage:'accepted',reason:'FlowAccount explicitly records quotation approval.'};
- if(data.status==='rejected'&&!['accepted','declined'].includes(task.quoteStage))patch={quoteStage:'declined',reason:'FlowAccount explicitly records quotation rejection.'};
+ // Document approval/rejection may be internal. Only matched payment evidence
+ // or an explicit customer decision can change the customer's quotation stage.
  if(!patch)return false;
  const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([task.id,quote.id,data.status,data.payment?.paid,data.payment?.balance,patch]))),hash=Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
  return applyStatusChange(db,task,patch,'auto:liveflow:'+hash,'FlowAccount',data.asOf,`[Automatic status · FlowAccount · ${data.asOf}]\n${data.reference}: ${data.status}; payment ${data.payment?.status||'unknown'}.`,now);
