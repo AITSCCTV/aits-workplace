@@ -1,3 +1,4 @@
+import {assertNoDuplicateTask} from './task-identity.mjs';
 import {HttpError} from './auth.mjs';
 const parse=s=>JSON.parse(s);
 const clean=(v,max)=>typeof v==='string'?v.trim().slice(0,max):'';
@@ -21,6 +22,7 @@ export async function projectManagementApi(request,env,user){
  if(!b||!['task','status','project'].includes(b.operation))throw new HttpError(400,'Unknown operation.');
  if(!Number.isInteger(b.revision)||b.revision<0)throw new HttpError(400,'Invalid revision.');
  const id=b.id||b.clientId||crypto.randomUUID();if(typeof id!=='string'||!/^[\w-]{1,100}$/.test(id))throw new HttpError(400,'Invalid record ID.');
+ if(b.operation==='task'&&!b.id)await assertNoDuplicateTask(db,{...b,customer:clean(b.customer,6000)});
  const table=b.operation==='project'?'progress_projects':'tasks';
  const old=await db.prepare(`SELECT data,revision FROM ${table} WHERE id=?`).bind(id).first();
  if(old&&!b.id&&b.clientId)return Response.json({id,revision:old.revision});

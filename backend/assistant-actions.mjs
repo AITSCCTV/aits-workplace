@@ -1,3 +1,4 @@
+import {assertNoDuplicateTask} from './task-identity.mjs';
 import {HttpError} from './auth.mjs';
 import {hasTool} from './members.mjs';
 import {googleToken} from './calendar-sync.mjs';
@@ -54,6 +55,7 @@ export async function applyAction(env,user,id,fetcher=fetch){
  const claim=db.prepare("UPDATE assistant_actions SET status='applying' WHERE id=? AND actor=? AND status='pending'").bind(id,user.email);const queries=[claim];
  if(row.kind==='create_task'||row.kind==='update_task'){
   const old=row.kind==='update_task'?await db.prepare('SELECT * FROM tasks WHERE id=?').bind(b.id).first():null;if(old&&old.revision!==b.revision)throw new HttpError(409,'Task changed. Ask for a new proposal.');
+  if(!old)await assertNoDuplicateTask(db,b);
   const taskId=old?.id||resultId,data={...(old?JSON.parse(old.data):{priority:'ปกติ',source:''}),...b};delete data.id;delete data.revision;const revision=old?old.revision+1:1;
   queries.push(old?db.prepare("UPDATE tasks SET data=?,revision=?,updated=? WHERE id=? AND revision=? AND changes()=1").bind(JSON.stringify(data),revision,now,taskId,b.revision):db.prepare('INSERT INTO tasks(id,data,revision,updated) SELECT ?,?,?,? WHERE changes()=1').bind(taskId,JSON.stringify(data),revision,now));
   queries.push(db.prepare('INSERT INTO events(id,task_id,data,at) SELECT ?,?,?,? WHERE changes()=1').bind(resultId,taskId,JSON.stringify({actor:user.email,before:old?JSON.parse(old.data):null,after:data,assistantAction:id}),now));result={kind:row.kind,id:taskId,url:'project-board/?task='+encodeURIComponent(taskId)};

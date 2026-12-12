@@ -7,3 +7,5 @@
 .workflow-followup{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin:0 0 16px}.workflow-followup p{font-size:13px;color:#756960;flex:1;min-width:220px}.workflow-followup button[aria-pressed=true]{background:#b3212e;color:#fff;border-color:#b3212e}.workflow-followup strong{margin-left:10px}
 
 .status-automation{margin:16px 0;border:1px solid #e2d6d8;border-radius:12px;padding:14px}.status-automation summary{cursor:pointer;font-weight:600}.status-automation p{font-size:14px;line-height:1.6}.status-automation code{overflow-wrap:anywhere}.status-automation article{border-top:1px solid #ddd;padding-top:12px;margin-top:12px}.status-automation input[type=checkbox]{width:auto;margin-right:8px}
+
+.flow-quotation{grid-column:1/-1;border:1px solid #e2d6d8;border-radius:10px;padding:12px;display:grid;gap:8px}.flow-quotation small{color:#625a54}.flow-quotation a{color:#b52332;text-decoration:underline}.flow-quotation button{justify-self:start}

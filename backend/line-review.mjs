@@ -1,3 +1,4 @@
+import {assertNoDuplicateTask} from './task-identity.mjs';
 import {HttpError} from './auth.mjs';
 
 export function suggestMessage(row){
@@ -44,6 +45,7 @@ export async function approveReview(db,input,user,now=new Date()){
   if(!['todo','doing','waiting','uncertain','done'].includes(data.status))throw new HttpError(400,'Invalid status.');
   data.evidence=[data.evidence,evidence].filter(Boolean).join('\n\n');if(data.evidence.length>60000)throw new HttpError(400,'Task evidence is full. Use a separate task.');
   if(!old)data.source='https://aitscctv.github.io/aits-workplace/project-board/line/?customer='+encodeURIComponent(source.customer_id);
+  if(!old)await assertNoDuplicateTask(db,data);
   revision=(old?.revision||0)+1;
   mutation=old?db.prepare("UPDATE tasks SET data=?,revision=?,updated=? WHERE id=? AND revision=? AND EXISTS(SELECT 1 FROM line_review WHERE id=? AND state='pending')").bind(JSON.stringify(data),revision,at,targetId,old.revision,id):db.prepare("INSERT INTO tasks(id,data,revision,updated) SELECT ?,?,?,? WHERE EXISTS(SELECT 1 FROM line_review WHERE id=? AND state='pending')").bind(targetId,JSON.stringify(data),revision,at,id);
   audit=db.prepare('INSERT INTO events(id,task_id,data,at) SELECT ?,?,?,? WHERE changes()=1').bind(auditId,targetId,JSON.stringify({before:old?JSON.parse(old.data):null,after:data,sourceMessage:id,approvedBy:user.email}),at);

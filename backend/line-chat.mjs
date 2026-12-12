@@ -56,5 +56,6 @@ export async function lineChat(request,env,user,fetcher=fetch){
   db.prepare("UPDATE customers SET pending_action=0 WHERE id=? AND NOT EXISTS(SELECT 1 FROM conversations WHERE customer_id=? AND sender NOT IN ('staff','admin','bot','ai','system') AND datetime(timestamp)>datetime(?))").bind(input.customerId,input.customerId,existing?.created_at||now)
  ]);
  await local.prepare("UPDATE workspace_line_outbox SET status='sent',provider_id=?,sent_at=? WHERE id=?").bind(providerId,now,input.id).run();
+ if(env.CHAT_HUB)try{await env.CHAT_HUB.get(env.CHAT_HUB.idFromName('task-updates')).fetch(new Request('https://internal/task-source',{method:'POST',body:JSON.stringify({id:'workspace:'+input.id})}));}catch{}
  return Response.json({success:true,id:input.id});
 }

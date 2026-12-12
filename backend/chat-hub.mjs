@@ -1,3 +1,4 @@
+import {liveLineEvent} from './live-work.mjs';
 import { messagingApi, chatIdentity, cleanChatFiles } from "./messaging.mjs";
 import { HttpError } from "./auth.mjs";
 
@@ -11,6 +12,14 @@ export class ChatHub {
   }
   async fetch(request) {
     const url = new URL(request.url);
+    if(url.pathname === "/task-ticket"){
+      const identity=JSON.parse(request.headers.get('X-Chat-Identity')||'null');if(!identity?.email)return new Response('Unauthorized',{status:401});
+      const ticket=crypto.randomUUID()+crypto.randomUUID();await this.ctx.storage.put('ticket:'+ticket,{expires:Date.now()+30000,email:identity.email});if(!await this.ctx.storage.getAlarm())await this.ctx.storage.setAlarm(Date.now()+60000);return Response.json({ticket});
+    }
+    if(url.pathname === "/task-source"){
+      const input=await request.json();const run=async()=>{const db=this.env.DB_PROJECT_BOARD,now=new Date().toISOString();await db.prepare('INSERT OR IGNORE INTO live_source_events(id,received_at) VALUES(?,?)').bind(input.id,now).run();const event=await db.prepare('SELECT handled_at FROM live_source_events WHERE id=?').bind(input.id).first();if(event?.handled_at)return Response.json({status:'already_processed'});await db.prepare('UPDATE live_source_events SET attempts=attempts+1 WHERE id=?').bind(input.id).run();const result=await liveLineEvent(this.env,input.id);if(result.status!=='not_ready')await db.prepare('UPDATE live_source_events SET handled_at=? WHERE id=?').bind(now,input.id).run();for(const ws of this.ctx.getWebSockets())try{ws.send('{"type":"refresh"}')}catch{}return Response.json(result)};
+      const result=this.queue.then(run,run);this.queue=result.then(()=>{},()=>{});return result;
+    }
     if (url.pathname === "/refresh") {
       for (const ws of this.ctx.getWebSockets())
         try {

@@ -156,6 +156,8 @@ export function authorize(user, app, path, method) {
             "/api/assistant": "assistant",
             "/api/tasks": "tasks",
             "/api/status-automation": "tasks",
+            "/api/quotations": "tasks",
+            "/api/task-live-ticket": "tasks",
             "/api/projects": "projects",
             "/api/calendar": "calendar",
             "/api/line": "line",

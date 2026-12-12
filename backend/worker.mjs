@@ -1,3 +1,5 @@
+import {refreshActiveQuotes,applyLiveQuote,notifyTasks} from './live-work.mjs';
+import {quotationApi,quoteCatalogue,matchQuote} from './live-quotations.mjs';
 import {syncTaskStatuses,statusAutomationApi} from './status-automation.mjs';
 import {INVENTORY_SCOPE} from './inventory-scope.mjs';
 import {paymentResponse} from './payment-status.mjs';
@@ -35,7 +37,7 @@ async function limitedBody(request,limit){
  for(;;){const {done,value}=await reader.read();if(done)break;length+=value.length;if(length>limit){await reader.cancel();throw new HttpError(413,'Request is too large.');}chunks.push(value);}
  const bytes=new Uint8Array(length);let i=0;for(const c of chunks){bytes.set(c,i);i+=c.length;}return bytes;
 }
-export function createWorker(verify=authenticate){return {async scheduled(controller,env,ctx){ctx.waitUntil(Promise.allSettled([syncCalendars(env),scanLine(env).then(()=>syncTaskStatuses(env)),syncPaymentQuotes(env),cleanSessions(env),scheduledBrief(env,new Date(controller.scheduledTime||Date.now()))]));},async fetch(request,env){
+export function createWorker(verify=authenticate){return {async scheduled(controller,env,ctx){if(controller.cron==='* * * * *'){ctx.waitUntil(refreshActiveQuotes(env).catch(()=>{}));return;}ctx.waitUntil(Promise.allSettled([syncCalendars(env),scanLine(env).then(()=>syncTaskStatuses(env)),syncPaymentQuotes(env),cleanSessions(env),scheduledBrief(env,new Date(controller.scheduledTime||Date.now()))]));},async fetch(request,env){
  const url=new URL(request.url),origin=request.headers.get('Origin');
  const allowed=env.FRONTEND_ORIGIN==='https://aitscctv.github.io'?env.FRONTEND_ORIGIN:null;
  const cors=origin===allowed;
@@ -43,6 +45,15 @@ export function createWorker(verify=authenticate){return {async scheduled(contro
  try{
   if(origin&&origin!==allowed&&origin!==url.origin)throw new HttpError(403,'Origin not allowed.');
   if(request.method==='OPTIONS'){if(!cors)throw new HttpError(403,'Origin not allowed.');return finish(new Response(null,{status:204}));}
+  if(url.pathname==='/internal/source-event'&&request.method==='POST'){
+   const expected=env.WORKSPACE_EVENT_TOKEN;if(!expected||request.headers.get('Authorization')!=='Bearer '+expected)throw new HttpError(401,'Unauthorized');
+   const body=await limitedBody(request,2048);let input;try{input=JSON.parse(new TextDecoder().decode(body))}catch{throw new HttpError(400,'Invalid event')}
+   if(typeof input.id!=='string'||input.id.length>250)throw new HttpError(400,'Invalid event');
+   return env.CHAT_HUB.get(env.CHAT_HUB.idFromName('task-updates')).fetch(new Request('https://internal/task-source',{method:'POST',body:JSON.stringify({id:input.id})}));
+  }
+  if(url.pathname==='/project-board/api/task-live'){
+   if(origin!==allowed||!env.CHAT_HUB)throw new HttpError(403,'Origin not allowed');return env.CHAT_HUB.get(env.CHAT_HUB.idFromName('task-updates')).fetch(new Request('https://internal/live'+url.search,request));
+  }
   if(url.pathname==='/health'&&request.method==='GET')return finish(json({service:'aits-workplace-api',authenticationConfigured:!!env.POLICY_AUD}));
   if(url.pathname==='/auth/options'&&request.method==='GET')return finish(json({password:env.PASSWORD_LOGIN_ENABLED==='true',google:env.GOOGLE_LOGIN_READY==='true'}));
   if(url.pathname==='/auth/password/login'){const body=await limitedBody(request,4096);return finish(await passwordLogin(new Request(url.href,{method:request.method,headers:request.headers,body}),env));}
@@ -117,6 +128,10 @@ export function createWorker(verify=authenticate){return {async scheduled(contro
    if(app==='project-board'&&path==='/api/assistant')return assistantApi(internal,env,user);
    if(app==='project-board'&&path==='/api/line/chat')return lineChat(internal,env,user);
    if(app==='project-board'&&path==='/api/line')return readArchive(internal,env);
+   if(app==='project-board'&&path==='/api/task-live-ticket'&&request.method==='POST')return env.CHAT_HUB.get(env.CHAT_HUB.idFromName('task-updates')).fetch(new Request('https://internal/task-ticket',{method:'POST',headers:{'X-Chat-Identity':JSON.stringify({email:user.email})}}));
+   if(app==='project-board'&&path==='/api/quotations'){
+    const bodyCopy=internal.clone();const result=await quotationApi(internal,env);if(internal.method==='POST'&&result.ok){const body=await bodyCopy.json(),row=await db.prepare('SELECT data FROM tasks WHERE id=?').bind(body.taskId).first(),q=row&&matchQuote(JSON.parse(row.data).quoteRef,await quoteCatalogue(env)),data=await result.clone().json();if(q&&data.data)await applyLiveQuote(env,q,data.data);await notifyTasks(env);}return result;
+   }
    if(app==='project-board'&&path==='/api/status-automation')return statusAutomationApi(internal,env,user);
    if(app==='project-board'&&path==='/api/review')return reviewApi(internal,env,user);
    if(app==='project-board'&&path==='/api/sync-calendar'){
@@ -139,7 +154,7 @@ export function createWorker(verify=authenticate){return {async scheduled(contro
     return response;
    }
    return route[request.method](internal);
-  });return finish(response);
+  });if(app==='project-board'&&response.ok&&request.method==='POST'&&['/api/tasks','/mcp','/api/review'].includes(path))try{await notifyTasks(env)}catch{}return finish(response);
  }catch(e){return finish(json({error:e instanceof HttpError?e.message:'The service could not complete this request.'},e instanceof HttpError?e.status:500));}
 }};}
 export default createWorker();

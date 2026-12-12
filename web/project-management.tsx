@@ -1,3 +1,4 @@
+import {subscribeTasks} from './live-tasks';
 import TaskSummary from './task-summary';
 import {matchesTaskSummary} from './task-summary.mjs';
 import React,{useEffect,useRef,useState} from 'react';
@@ -13,6 +14,8 @@ function App(){
  const dialog=useRef<HTMLDialogElement>(null),base=(window as any).AITS_CONFIG.base;
  async function api(body?:any){const r=await fetch('/api/project-management',body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:undefined),d=await r.json();if(!r.ok)throw Error(d.error||'Request failed');return d;}
  async function load(){setData(await api())}
+ const editing=useRef(false);editing.current=!!editor;
+ useEffect(()=>{if(loading)return;return subscribeTasks(()=>{if(!editing.current)load().catch(e=>setError(e.message))},()=>{})},[loading]);
  useEffect(()=>{(async()=>{try{await (window as any).AITS_SESSION.ready;await load()}catch(e:any){setError(e.message)}finally{setLoading(false)}})();const f=()=>render(x=>x+1);window.addEventListener('aits-language-change',f);return()=>window.removeEventListener('aits-language-change',f)},[]);
  useEffect(()=>{if(editor&&!dialog.current?.open)dialog.current?.showModal();if(!editor&&dialog.current?.open)dialog.current.close()},[!!editor]);
  function editTask(task?:any,parent?:any){setError('');setNotice('');const selected=parent?.projectId||(project!=='all'&&project!=='standalone'?project:'');setEditor({operation:'task',revision:0,clientId:crypto.randomUUID(),title:'',description:'',status:'todo',startDate:'',endDate:'',projectId:selected,parentId:parent?.id||'',assigneeIds:[],owner:'',...task,priority:priorities.some(p=>p[0]===task?.priority)?task.priority:'normal',originalAssignees:task?.assigneeIds||[],replaceOwner:false,originalProject:task?.projectId||''})}

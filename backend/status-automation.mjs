@@ -5,7 +5,7 @@ const clean=v=>typeof v==='string'?v.trim():'';
 const escape=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 export function linkedCustomer(task,preference){
  if(preference?.customer_id)return preference.customer_id;
- try{const u=new URL(task.source);if(u.origin==='https://aitscctv.github.io'&&u.pathname==='/aits-workplace/project-board/line/')return u.searchParams.get('customer')||'';}catch{}
+ try{const u=new URL(task.source);if(u.origin==='https://aitscctv.github.io'&&u.pathname==='/aits-workplace/project-board/line/')return u.searchParams.get('customer')||'';if(u.origin==='https://aits-dashboard-bwb.pages.dev')return u.searchParams.get('customerId')||u.searchParams.get('reviewCustomer')||'';}catch{}
  return '';
 }
 // Deliberately use whole-message assertions, not sentiment or substring inference.
@@ -45,7 +45,7 @@ export function accountingStatusChange(task,payment,start){
  if(payment.status==='fully_paid'&&task.status==='waiting'&&/^(?:waiting for payment|awaiting payment|รอชำระเงิน|รอเงินโอน)[.!\s]*$/i.test(clean(task.next)))patch.status='todo';
  return Object.keys(patch).length?{...patch,reason:'Matched FlowAccount receipt confirms payment; fully paid payment-only waits return to To-do.'}:null;
 }
-async function apply(db,task,patch,id,source,sourceAt,evidence,now){
+export async function applyStatusChange(db,task,patch,id,source,sourceAt,evidence,now){
  const {reason,...fields}=patch;
  if(Object.entries(fields).every(([k,v])=>task[k]===v))return false;
  const {id:taskId,revision,updated,...before}=task;
@@ -77,7 +77,7 @@ export async function syncTaskStatuses(env,now=new Date()){
   for(const row of [...messages].sort((a,b)=>Date.parse(a.timestamp)-Date.parse(b.timestamp)||a.archive_row-b.archive_row)){
    if(Date.parse(row.timestamp)>now.getTime())continue;
    const candidates=tasks.map(task=>({task,patch:lineStatusChange(task,row,prefs.get(task.id),state.started_at)})).filter(x=>x.patch);
-   if(candidates.length===1){const {task,patch}=candidates[0];if(!row.message.includes(`[task:${task.id}]`)&&tasks.filter(t=>clean(t.quoteRef).toUpperCase()===clean(task.quoteRef).toUpperCase()).length!==1)continue;const changed=await apply(db,task,patch,'auto:line:'+row.id,'LINE',new Date(row.timestamp).toISOString(),`[Automatic status · LINE ${row.id} · ${row.timestamp}]\n${row.message}`,now);if(changed){applied++;const fresh=await db.prepare('SELECT data,revision FROM tasks WHERE id=?').bind(task.id).first();Object.assign(task,JSON.parse(fresh.data),{revision:fresh.revision,updated:row.timestamp});}}
+   if(candidates.length===1){const {task,patch}=candidates[0];if(!row.message.includes(`[task:${task.id}]`)&&tasks.filter(t=>clean(t.quoteRef).toUpperCase()===clean(task.quoteRef).toUpperCase()).length!==1)continue;const changed=await applyStatusChange(db,task,patch,'auto:line:'+row.id,'LINE',new Date(row.timestamp).toISOString(),`[Automatic status · LINE ${row.id} · ${row.timestamp}]\n${row.message}`,now);if(changed){applied++;const fresh=await db.prepare('SELECT data,revision FROM tasks WHERE id=?').bind(task.id).first();Object.assign(task,JSON.parse(fresh.data),{revision:fresh.revision,updated:row.timestamp});}}
   }
   const batch=tasks.filter(t=>t.id>state.flow_cursor&&clean(t.quoteRef)&&prefs.get(t.id)?.enabled!==0).slice(0,200);
   const enriched=await attachPayments(batch.map(t=>({...t,quoteStage:'accepted'})),env,now);
@@ -86,7 +86,7 @@ export async function syncTaskStatuses(env,now=new Date()){
    if(tasks.filter(t=>clean(t.quoteRef).toUpperCase()===clean(task.quoteRef).toUpperCase()).length!==1)continue;
    const key=JSON.stringify([task.id,task.quoteRef,payment.paid,payment.balance,payment.status]);
    const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(key))),b=>b.toString(16).padStart(2,'0')).join('');
-   if(await apply(db,task,patch,'auto:flow:'+hash,'FlowAccount',payment.asOf,`[Automatic status · FlowAccount · ${payment.asOf}]\n${task.quoteRef}: received THB ${payment.paid}; balance THB ${payment.balance}.`,now))applied++;
+   if(await applyStatusChange(db,task,patch,'auto:flow:'+hash,'FlowAccount',payment.asOf,`[Automatic status · FlowAccount · ${payment.asOf}]\n${task.quoteRef}: received THB ${payment.paid}; balance THB ${payment.balance}.`,now))applied++;
   }
   await db.prepare("UPDATE status_automation_state SET cursor=?,flow_cursor=?,status='ok' WHERE id=1").bind(messages.at(-1)?.archive_row||state.cursor,batch.length===200?batch.at(-1).id:'').run();
   return {status:'ok',applied,checked:messages.length};
