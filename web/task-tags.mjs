@@ -1,5 +1,6 @@
 // Equipment labels derive only from recorded work descriptions, never customer names.
 const rules=[
+ ['Smart Home','สมาร์ทโฮม',/\b(?:smart[ -]?home|tuya|zigbee)\b|สมาร์ทโฮม|บ้านอัจฉริยะ/i],
  ['CCTV','CCTV',/\bcctv\b|กล้องวงจรปิด|กล้องไอพี|\b(?:ip|security|surveillance)\s*cameras?\b/i],
  ['AP','AP',/\baps?\b|\baccess[ -]?points?\b|แอคเซสพอย[ทต]์?|แอ็กเซสพอย[ทต]์?/i],
  ['Router','Router',/\brouters?\b|เราเตอร์|เร้าเตอร์|เราท์เตอร์/i],
@@ -13,10 +14,13 @@ const rules=[
  ['Alarm','สัญญาณกันขโมย',/\b(?:burglar\s+)?alarm\b|สัญญาณกันขโมย|สัญญาณเตือน/i],
  ['UPS','UPS',/\bups\b|เครื่องสำรองไฟ/i],
  ['Server','Server',/\bservers?\b|เซิร์ฟเวอร์/i],
+ ['Installation','งานติดตั้ง',/\binstall(?:ation|ations|ing)?\b|ติดตั้ง/i],
+ ['Site Survey','สำรวจหน้างาน',/\bsite[ -]survey\b|สำรวจหน้างาน|สำรวจพื้นที่/i],
+ ['Repair','งานซ่อม',/\brepairs?\b|ซ่อม/i],
  ['Cabling','งานเดินสาย',/\bcabling\b|เดินสาย|ร้อยสาย|สายสัญญาณ/i]
 ];
 export function taskTags(task={}){
- const text=[task.title,task.name,task.category,task.description,task.next,task.notes,task.system,task.symptom,task.topics,task.blocker].filter(v=>typeof v==='string').join(' ');
+ const text=[task.title,task.name,task.category,task.description,task.next,task.notes,task.system,task.symptom,task.topics,task.blocker,task.evidence,task.orderEvidence].filter(v=>typeof v==='string').join(' ');
  const found=rules.filter(([, ,pattern])=>pattern.test(text)).map(([en,th])=>({id:en,en,th}));
  return found.length?found:[{id:'general',en:'General work',th:'งานทั่วไป'}];
 }
