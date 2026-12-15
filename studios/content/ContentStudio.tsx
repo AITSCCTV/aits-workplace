@@ -1,3 +1,4 @@
+import ScheduleCalendar from './ScheduleCalendar';
 import ScheduledPosts from './ScheduledPosts';
 import { studioRequest } from "./studioApi";
 import StudioImage from "./StudioImage";
@@ -19,13 +20,14 @@ const stateLabelsTH: Record<string, string> = {
   UNKNOWN: "ต้องตรวจสอบในบัญชี",
 };
 export default function ContentStudio() {
+  const [calendarOpen,setCalendarOpen]=useState(location.hash==='#post-calendar');
   const [instructionsOpen,setInstructionsOpen]=useState(location.hash==='#ai-instructions');
   const [ideasOpen,setIdeasOpen]=useState(location.hash==='#generate-idea');
-  function openStudioPage(page:'library'|'instructions'|'idea'){
-    history.pushState(null,'',location.pathname+location.search+(page==='instructions'?'#ai-instructions':page==='idea'?'#generate-idea':''));
-    setInstructionsOpen(page==='instructions');setIdeasOpen(page==='idea');window.scrollTo(0,0);
+  function openStudioPage(page:'library'|'instructions'|'idea'|'calendar'){
+    history.pushState(null,'',location.pathname+location.search+(page==='calendar'?'#post-calendar':page==='instructions'?'#ai-instructions':page==='idea'?'#generate-idea':''));
+    setCalendarOpen(page==='calendar');setInstructionsOpen(page==='instructions');setIdeasOpen(page==='idea');window.scrollTo(0,0);
   }
-  useEffect(()=>{const sync=()=>{setInstructionsOpen(location.hash==='#ai-instructions');setIdeasOpen(location.hash==='#generate-idea');};window.addEventListener('popstate',sync);window.addEventListener('hashchange',sync);return()=>{window.removeEventListener('popstate',sync);window.removeEventListener('hashchange',sync);};},[]);
+  useEffect(()=>{const sync=()=>{setCalendarOpen(location.hash==='#post-calendar');setInstructionsOpen(location.hash==='#ai-instructions');setIdeasOpen(location.hash==='#generate-idea');};window.addEventListener('popstate',sync);window.addEventListener('hashchange',sync);return()=>{window.removeEventListener('popstate',sync);window.removeEventListener('hashchange',sync);};},[]);
   const researchDialog = useRef<HTMLDialogElement>(null);
   const researchButton = useRef<HTMLButtonElement>(null);
   const [research, setResearch] = useState<{id?: string; stage: string; added?: number; error?: string} | null>(null);
@@ -212,6 +214,7 @@ export default function ContentStudio() {
   const channelName = channel === "facebook" ? "Facebook" : "Instagram";
   const connected = channel === "facebook" ? status?.facebookReady : status?.instagramReady;
   const ready = status?.postingEnabled && connected;
+  if(calendarOpen)return <ScheduleCalendar language={language} onBack={()=>openStudioPage('library')}/>;
   if(instructionsOpen)return <AIInstructions language={language} onBack={()=>openStudioPage('library')}/>;
   if(ideasOpen)return <main className="idea-page">
     <nav aria-label={language==='en'?'Content Studio pages':'หน้า Content Studio'}>
@@ -347,7 +350,7 @@ export default function ContentStudio() {
               {t("↻ รีเฟรช")}
             </button>
           </header>
-          <div className="studio-quick-settings"><BlogPublishing language={language}/>
+          <div className="studio-quick-settings"><button type="button" className="outline" disabled={busy} onClick={()=>{if(!dirty||window.confirm(t("ออกจากร่างโดยไม่บันทึกการแก้ไขหรือไม่?"))){if(dirty){setChecked(false);void load(selected?.id)}setDirty(false);openStudioPage('calendar')}}}>◷ {language==='en'?'Post calendar':'ปฏิทินโพสต์'}</button><BlogPublishing language={language}/>
           <details className="studio-guide"><summary>{language === "en" ? "Guide" : "คู่มือ"}</summary><div className="blog-settings-panel" aria-label={language === "en" ? "Weekly content plan" : "แผนคอนเทนต์ประจำสัปดาห์"}>
             <strong>{language === "en" ? "2 drafts per week · 08:00 Bangkok time" : "2 ร่างต่อสัปดาห์ · 08:00 เวลาไทย"}</strong>
             <p>{language === "en" ? "Monday: technical smart-home education · Thursday: marketing and buying guides" : "วันจันทร์: ความรู้ทางเทคนิคเกี่ยวกับสมาร์ทโฮม · วันพฤหัสบดี: การตลาดและคำแนะนำการเลือกซื้อ"}</p>

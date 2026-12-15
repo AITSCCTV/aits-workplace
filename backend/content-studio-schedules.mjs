@@ -1,8 +1,18 @@
 // Scheduled approval uses the saved draft revision; edits require a new approval.
 export async function studioSchedulesApi(request,env,user,deps){
  const db=env.DB,reply=(body,status=200)=>Response.json(body,{status});
- if(request.method==='GET')return reply({schedules:(await db.prepare('SELECT s.*,d.payload FROM content_studio_schedules s LEFT JOIN content_studio_drafts d ON d.id=s.draft_id ORDER BY scheduled_at DESC LIMIT 500').all()).results.map(({payload,...row})=>({...row,title:payload?JSON.parse(payload).title||JSON.parse(payload).topic||row.draft_id:row.draft_id,result:row.result?JSON.parse(row.result):null}))});
+ if(request.method==='GET')return reply({schedules:(await db.prepare('SELECT s.*,d.payload FROM content_studio_schedules s LEFT JOIN content_studio_drafts d ON d.id=s.draft_id ORDER BY scheduled_at DESC').all()).results.map(({payload,...row})=>({...row,title:payload?JSON.parse(payload).title||JSON.parse(payload).topic||row.draft_id:row.draft_id,result:row.result?JSON.parse(row.result):null}))});
  let b;try{b=await request.json()}catch{return reply({error:'Invalid JSON.'},400)}
+ if(b?.action==='reschedule'){
+  const due=Date.parse(b.scheduledAt),now=Date.now();
+  if(typeof b.id!=='string'||!Number.isInteger(b.revision)||!Number.isFinite(due)||due<now+60000||due>now+366*86400000)return reply({error:'Choose a time at least one minute ahead, within one year.'},400);
+  const job=await db.prepare('SELECT s.*,d.revision AS current_revision,d.payload FROM content_studio_schedules s LEFT JOIN content_studio_drafts d ON d.id=s.draft_id WHERE s.id=?').bind(b.id).first();
+  if(!job||job.revision!==b.revision||job.state!=='SCHEDULED')return reply({error:'Schedule changed or publishing has started. Refresh first.'},409);
+  if(job.current_revision!==job.draft_revision)return reply({error:'Draft changed after approval. Review it in the library and schedule again.'},409);
+  const draft=JSON.parse(job.payload);if(draft.expiresAt&&Date.parse(draft.expiresAt)<=due)return reply({error:'The draft expires before this time. Review it in the library first.'},400);
+  const out=await db.prepare("UPDATE content_studio_schedules SET scheduled_at=?,updated_at=?,revision=revision+1 WHERE id=? AND revision=? AND state='SCHEDULED' AND EXISTS(SELECT 1 FROM content_studio_drafts WHERE id=content_studio_schedules.draft_id AND revision=content_studio_schedules.draft_revision)").bind(new Date(due).toISOString(),new Date(now).toISOString(),b.id,b.revision).run();
+  return out.meta.changes?reply({ok:true}):reply({error:'Schedule changed. Refresh first.'},409);
+ }
  if(b?.action==='cancel'){
   if(typeof b.id!=='string'||!Number.isInteger(b.revision))return reply({error:'Invalid schedule.'},400);
   const now=new Date().toISOString();

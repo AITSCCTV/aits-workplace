@@ -1,5 +1,12 @@
 import fs from 'node:fs';
 const [input,output]=process.argv.slice(2);let code=fs.readFileSync(input,'utf8');
+// Refresh the scheduler module without reapplying the initial route/cron wiring.
+if(code.includes('async function studioSchedulesApi(')){
+ const start=code.indexOf('// Scheduled approval uses the saved draft revision;'),end=code.indexOf('const studioScheduleDeps=',start);
+ if(start<0||end<start)throw Error('Scheduler module boundaries changed');
+ const helper=fs.readFileSync(new URL('../backend/content-studio-schedules.mjs',import.meta.url),'utf8').replace(/^export /gm,'');
+ fs.writeFileSync(output,code.slice(0,start)+helper+'\n'+code.slice(end));process.exit(0);
+}
 const once=(a,b)=>{if(code.split(a).length!==2)throw Error('Schedule patch anchor changed: '+a.slice(0,90));code=code.replace(a,b)};
 once('    if (path === "/blog" && request2.method === "GET")',`    if (path === "/schedules" && ["GET","POST"].includes(request2.method)) return studioSchedulesApi(request2,env2,user,studioScheduleDeps);
     if (path === "/blog" && request2.method === "GET")`);

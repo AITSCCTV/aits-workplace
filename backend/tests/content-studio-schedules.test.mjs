@@ -39,3 +39,18 @@ test('Instagram preparation resumes, errors stop, interrupted publishes require 
 test('blog reservation excludes auto queue, cancellation retains exclusion and can reschedule',async()=>{
  const e=environment();seed(e);const job=await create(e,'blog');assert.equal(e.sql.prepare('SELECT state FROM content_studio_blog_jobs').get().state,'SCHEDULED');await studioSchedulesApi(request({action:'cancel',id:job.id,revision:1}),e,user,deps);assert.equal(e.sql.prepare('SELECT state FROM content_studio_blog_jobs').get().state,'CANCELLED');await create(e,'blog');assert.equal(e.sql.prepare('SELECT state FROM content_studio_blog_jobs').get().state,'SCHEDULED');
 });
+
+test('rescheduling preserves approval and platform, delays execution and rejects stale or started jobs',async()=>{
+ const e=environment();seed(e);const job=await create(e,'facebook');const later=new Date(Date.now()+3600000).toISOString();
+ let response=await studioSchedulesApi(request({action:'reschedule',id:job.id,revision:1,scheduledAt:later}),e,user,deps);assert.equal(response.status,200);
+ const saved=e.sql.prepare('SELECT * FROM content_studio_schedules').get();assert.equal(saved.scheduled_at,later);assert.equal(saved.draft_revision,1);assert.equal(saved.channel,'facebook');assert.equal(saved.revision,2);
+ assert.equal((await studioSchedulesApi(request({action:'reschedule',id:job.id,revision:1,scheduledAt:later}),e,user,deps)).status,409);
+ let calls=0;await runStudioSchedules(e,{...deps,publish:async()=>{calls++;return {status:'PUBLISHED'}}},new Date(Date.now()+180000));assert.equal(calls,0);
+ e.sql.prepare('UPDATE content_studio_drafts SET revision=2').run();assert.equal((await studioSchedulesApi(request({action:'reschedule',id:job.id,revision:2,scheduledAt:later}),e,user,deps)).status,409);
+ e.sql.prepare("UPDATE content_studio_schedules SET state='PROCESSING'").run();assert.equal((await studioSchedulesApi(request({action:'reschedule',id:job.id,revision:2,scheduledAt:later}),e,user,deps)).status,409);
+});
+test('calendar includes all schedules with titles and invalid reschedule dates cannot change records',async()=>{
+ const e=environment();seed(e);const job=await create(e,'blog');const list=await(await studioSchedulesApi(request(),e,user,deps)).json();assert.equal(list.schedules.length,1);assert.equal(list.schedules[0].channel,'blog');
+ for(const scheduledAt of ['invalid',new Date().toISOString(),new Date(Date.now()+400*86400000).toISOString()])assert.equal((await studioSchedulesApi(request({action:'reschedule',id:job.id,revision:1,scheduledAt}),e,user,deps)).status,400);
+ assert.equal(e.sql.prepare('SELECT revision FROM content_studio_schedules').get().revision,1);
+});
