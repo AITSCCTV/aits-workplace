@@ -46,3 +46,9 @@ test('blog settings and checks require Workspace session and cannot forward arbi
  await studioGateway(r,{token:'session'},async(url)=>{assert.equal(url,'https://aits-api.aits-api.workers.dev/api/admin/content-studio/blog');return Response.json({})});
  await assert.rejects(()=>studioGateway(new Request('https://workspace.test/project-board/api/staff/admin/content-studio/blog/evil'),{token:'session'}));
 });
+
+test('explicit scheduled blog publishes with auto-publish OFF without processing unrelated drafts',async()=>{
+ const e=environment();add(e,'scheduled','2000-01-01');add(e,'other','2000-01-01');
+ e.sql.prepare("INSERT INTO content_studio_blog_jobs(draft_id,state,created_at,updated_at) VALUES('scheduled','QUEUED','now','now')").run();
+ await runBlogQueue(e,mock,'scheduled');assert.equal(e.sql.prepare("SELECT state FROM content_studio_blog_jobs WHERE draft_id='scheduled'").get().state,'PUBLISHED');assert.equal(e.sql.prepare('SELECT count(*) n FROM content_studio_blog_jobs').get().n,1);
+});

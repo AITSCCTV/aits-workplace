@@ -44,15 +44,15 @@ export async function translateBlogArticle(env,article,fetcher=fetch){
  if(!en||typeof en.title!=='string'||!en.title.trim()||typeof en.body!=='string'||en.body.length<200||en.body.length>90000||typeof en.description!=='string')throw Error('English translation is incomplete.');
  return {title:en.title.slice(0,300),body:en.body,description:en.description.slice(0,500)};
 }
-export async function runBlogQueue(env,fetcher=fetch){
+export async function runBlogQueue(env,fetcher=fetch,scheduledDraftId=null){
  const settings=await env.DB.prepare('SELECT * FROM content_studio_blog_settings WHERE id=1').first();
- if(!settings?.enabled||!env.CONTENT_STUDIO_WORDPRESS_TOKEN)return;
+ if((!settings?.enabled&&!scheduledDraftId)||!env.CONTENT_STUDIO_WORDPRESS_TOKEN)return;
  const now=new Date().toISOString();
  // Only new drafts after the most recent enable; existing library is never backfilled.
- await env.DB.prepare("INSERT OR IGNORE INTO content_studio_blog_jobs(draft_id,created_at,updated_at) SELECT id,created_at,? FROM content_studio_drafts d WHERE created_at>? AND NOT EXISTS (SELECT 1 FROM content_studio_blog_jobs j WHERE j.draft_id=d.id) ORDER BY created_at LIMIT 100").bind(now,settings.enabled_at).run();
+ if(!scheduledDraftId)await env.DB.prepare("INSERT OR IGNORE INTO content_studio_blog_jobs(draft_id,created_at,updated_at) SELECT id,created_at,? FROM content_studio_drafts d WHERE created_at>? AND NOT EXISTS (SELECT 1 FROM content_studio_blog_jobs j WHERE j.draft_id=d.id) ORDER BY created_at LIMIT 100").bind(now,settings.enabled_at).run();
  await env.DB.prepare("UPDATE content_studio_blog_jobs SET state='FAILED',error='Processing stopped before confirmation. Check WordPress before retrying.' WHERE state='PROCESSING' AND attempts>=5 AND updated_at<?").bind(new Date(Date.now()-15*60000).toISOString()).run();
  const stale=new Date(Date.now()-15*60000).toISOString();
- const job=await env.DB.prepare("SELECT * FROM content_studio_blog_jobs WHERE attempts<5 AND (state='QUEUED' OR (state='RETRY' AND retry_at<=?) OR (state='PROCESSING' AND updated_at<?)) ORDER BY created_at LIMIT 1").bind(now,stale).first();
+ const job=scheduledDraftId?await env.DB.prepare("SELECT * FROM content_studio_blog_jobs WHERE draft_id=? AND state='QUEUED'").bind(scheduledDraftId).first():await env.DB.prepare("SELECT * FROM content_studio_blog_jobs WHERE attempts<5 AND (state='QUEUED' OR (state='RETRY' AND retry_at<=?) OR (state='PROCESSING' AND updated_at<?)) ORDER BY created_at LIMIT 1").bind(now,stale).first();
  if(!job)return;
  const claim=await env.DB.prepare('UPDATE content_studio_blog_jobs SET state=\'PROCESSING\',attempts=attempts+1,updated_at=? WHERE draft_id=? AND state=? AND updated_at=?').bind(now,job.draft_id,job.state,job.updated_at).run();if(claim.meta.changes!==1)return;
  try{
@@ -64,7 +64,7 @@ export async function runBlogQueue(env,fetcher=fetch){
   const bytes=new Uint8Array(await image.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
   // Recheck OFF immediately before the publishing request.
   const latest=await env.DB.prepare('SELECT enabled FROM content_studio_blog_settings WHERE id=1').first();
-  if(!latest.enabled){await env.DB.prepare("UPDATE content_studio_blog_jobs SET state='QUEUED',updated_at=? WHERE draft_id=?").bind(new Date().toISOString(),job.draft_id).run();return;}
+  if(!latest.enabled&&!scheduledDraftId){await env.DB.prepare("UPDATE content_studio_blog_jobs SET state='QUEUED',updated_at=? WHERE draft_id=?").bind(new Date().toISOString(),job.draft_id).run();return;}
   const result=await blogRequest(env,'/articles',{id:draft.id,mode:'publish',th:{...th,body:blogMarkdown(th.body)},en:{...en,body:blogMarkdown(en.body)},imageBase64:btoa(binary)},fetcher);
   if(result.status!=='publish'||!result.urls?.th||!result.urls?.en)throw Error('WordPress did not confirm both published language URLs.');
   await env.DB.prepare("UPDATE content_studio_blog_jobs SET state='PUBLISHED',result=?,error=NULL,updated_at=? WHERE draft_id=?").bind(JSON.stringify(result),new Date().toISOString(),job.draft_id).run();

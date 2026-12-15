@@ -1,3 +1,4 @@
+import ScheduledPosts from './ScheduledPosts';
 import { studioRequest } from "./studioApi";
 import StudioImage from "./StudioImage";
 import AIInstructions from './AIInstructions';
@@ -645,6 +646,7 @@ export default function ContentStudio() {
                     {dirty && (
                       <small>{t("บันทึกข้อความที่แก้ไขก่อนเผยแพร่")}</small>
                     )}
+                    <ScheduledPosts key={selected.id} draft={selected} channel={channel} language={language} checked={checked} disabled={dirty||busy}/>
                   </div>
                 </>
               ) : (
