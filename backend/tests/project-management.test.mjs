@@ -102,3 +102,12 @@ test('manual tags round-trip across tasks, preserve on status updates, validate 
  rows=await save(e);assert.equal(rows.tasks[0].manualTags,null);
  const event=JSON.parse(e.DB_PROJECT_BOARD.sql.prepare('SELECT data FROM events WHERE task_id=? ORDER BY rowid DESC LIMIT 1').get(task.id).data);assert.deepEqual(event.before.manualTags,[]);assert.equal(event.after.manualTags,null);
 });
+
+test('completion clears stored priority while reopening restores it',async()=>{
+ const e=environment();seed(e);const task=await save(e,{...draft,priority:'high'});
+ await save(e,{operation:'status',id:task.id,revision:1,status:'done'});
+ const stored=()=>JSON.parse(e.DB_PROJECT_BOARD.sql.prepare('SELECT data FROM tasks WHERE id=?').get(task.id).data);
+ assert.equal(stored().priority,null);assert.equal(stored().previousPriority,'high');
+ const list=await save(e);assert.equal(list.tasks[0].priority,null);assert.equal(list.tasks[0].recordedPriority,'high');
+ await save(e,{operation:'status',id:task.id,revision:2,status:'doing'});assert.equal(stored().priority,'high');
+});

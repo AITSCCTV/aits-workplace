@@ -16,7 +16,7 @@ export async function projectManagementApi(request,env,user){
   if(result[0].results.length>5000||result[2].results.length>1000)throw new HttpError(413,'Too many records to display safely. Contact the administrator.');
   const projects=result[2].results.map(r=>{const d=parse(r.data);return {id:r.id,name:d.name,customer:d.customer||'',notes:d.notes||'',revision:r.revision,updated:r.updated}}),projectIds=new Set(projects.map(p=>p.id)),meta=new Map(result[1].results.map(m=>[m.task_id,m]));
   const ranked=result[0].results.map(r=>({...parse(r.data),id:r.id,revision:r.revision,updated:r.updated}));
-  const tasks=ranked.map(r=>{const d=r,m=meta.get(r.id);return {...d,createdAt:d.createdAt,lastCustomerAt:d.lastCustomerAt,recordedPriority:d.recordedPriority,prioritySource:d.prioritySource,priorityPending:d.priorityPending,priorityReasonTh:d.priorityReasonTh,priorityReasonEn:d.priorityReasonEn,id:r.id,title:d.title||'',status:d.status||'todo',owner:d.owner||'',description:d.next||'',priority:d.priority||'normal',endDate:d.due||'',startDate:m?.start_date||'',projectId:m?.project_id??(projectIds.has(d.projectRef)?d.projectRef:''),parentId:m?.parent_id||'',assigneeIds:m?parse(m.assignees):[],revision:r.revision,updated:r.updated}});
+  const tasks=ranked.map(r=>{const d=r,m=meta.get(r.id);return {...d,createdAt:d.createdAt,lastCustomerAt:d.lastCustomerAt,recordedPriority:d.recordedPriority,prioritySource:d.prioritySource,priorityPending:d.priorityPending,priorityReasonTh:d.priorityReasonTh,priorityReasonEn:d.priorityReasonEn,id:r.id,title:d.title||'',status:d.status||'todo',owner:d.owner||'',description:d.next||'',priority:d.priority??d.previousPriority??'normal',endDate:d.due||'',startDate:m?.start_date||'',projectId:m?.project_id??(projectIds.has(d.projectRef)?d.projectRef:''),parentId:m?.parent_id||'',assigneeIds:m?parse(m.assignees):[],revision:r.revision,updated:r.updated}});
   return paymentResponse(Response.json({tasks,projects,people:await people()}),env);
  }
  if(request.method!=='POST')throw new HttpError(405,'POST is required.');
@@ -65,6 +65,11 @@ export async function projectManagementApi(request,env,user){
    if(projectId||previousMeta?.project_id||b.replaceProject||!old)data.projectRef=projectId;
    metadata={projectId,parentId,assignees,startDate:b.startDate};
   }
+ }
+ // Preserve reopening history separately from active priority.
+ if(table==='tasks'){
+  if(data.status==='done'){data.previousPriority=data.priority??data.previousPriority??null;data.priority=null;}
+  else if(prior.status==='done'&&data.priority==null)data.priority=data.previousPriority||'normal';
  }
  const lock=db.prepare('UPDATE pm_state SET revision=revision+1 WHERE id=1 AND revision=?').bind(state.revision);
  const mutation=old?db.prepare(`UPDATE ${table} SET data=?,revision=?,updated=? WHERE id=? AND revision=? AND changes()=1`).bind(JSON.stringify(data),revision,at,id,old.revision):db.prepare(`INSERT INTO ${table}(id,data,revision,updated) SELECT ?,?,?,? WHERE changes()=1`).bind(id,JSON.stringify(data),revision,at);

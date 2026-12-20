@@ -45,3 +45,9 @@ test('reopening a completed API record restores recorded priority and overdue es
   const [late]=await enrichPriorities([{...completed,status,due:'2020-01-01'}],env,new Date('2026-12-12'));assert.equal(late.priority,'urgent');assert.equal(late.prioritySource,'overdue');
  }
 });
+
+test('completed cleanup keeps priority inactive while restoring historical priority on reopen',async()=>{
+ const env=environment(),task={id:'cleaned',status:'done',priority:null,previousPriority:'high'};
+ const [done]=await enrichPriorities([task],env,new Date('2026-12-12'));assert.equal(done.priority,null);assert.equal(done.recordedPriority,'high');
+ const [open]=await enrichPriorities([{...task,status:'todo'}],env,new Date('2026-12-12'));assert.equal(open.priority,'high');
+});
