@@ -361,17 +361,8 @@ export default function ContentStudio() {
               <span>{t("ร่างทั้งหมด")}</span>
               <strong>{drafts.length.toString().padStart(2, "0")}</strong>
             </div>
-            <div>
-              <span>{language === "en" ? "Educational drafts" : "ร่างความรู้ทางเทคนิค"}</span>
-              <strong>
-                {drafts
-                  .filter((d) => editorialStyle(d) === "EDUCATIONAL")
-                  .length.toString()
-                  .padStart(2, "0")}
-              </strong>
-            </div>
-            {(["facebook", "instagram"] as const).map((platform) => <div key={platform}>
-              <span>{platform === "facebook" ? t("เผยแพร่บน Facebook แล้ว") : t("เผยแพร่บน Instagram แล้ว")}</span>
+            {(["facebook", "instagram", "linkedin", "x"] as const).map((platform) => <div key={platform}>
+              <span>{language==='en'?'Published to '+({facebook:'Facebook',instagram:'Instagram',linkedin:'LinkedIn',x:'X (Twitter)'}[platform]):'เผยแพร่บน '+({facebook:'Facebook',instagram:'Instagram',linkedin:'LinkedIn',x:'X (Twitter)'}[platform])+' แล้ว'}</span>
               <strong>
                 {drafts
                   .filter((d) => d.publications?.some((p: Item) => p.channel === platform && p.status === "PUBLISHED"))
@@ -516,6 +507,7 @@ export default function ContentStudio() {
                     >
                       Instagram
                     </button>
+                    {['LinkedIn','X (Twitter)'].map(name=><button key={name} type="button" disabled title={language==='en'?'Connection not set up yet':'ยังไม่ได้เชื่อมต่อบัญชี'}>{name}</button>)}
                   </div>
                   <div className="preview">
                     <div className="profile">
