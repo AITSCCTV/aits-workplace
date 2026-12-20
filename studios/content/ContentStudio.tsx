@@ -1,3 +1,4 @@
+import ConnectionStatus from './ConnectionStatus';
 import ScheduleCalendar from './ScheduleCalendar';
 import ScheduledPosts from './ScheduledPosts';
 import { studioRequest } from "./studioApi";
@@ -81,7 +82,7 @@ export default function ContentStudio() {
   const locale = language === "en" ? "en-GB" : "th-TH";
   const [connectionCheckedAt, setConnectionCheckedAt] = useState<string | null>(null);
   const displayTime = (value?: string) => value && Number.isFinite(Date.parse(value))
-    ? new Date(value).toLocaleString(locale, { timeZone: "Asia/Bangkok" }) + " (UTC+7)"
+    ? (new Date(value).toLocaleDateString(locale, { timeZone: "Asia/Bangkok", day:"2-digit", month:"short", year:"numeric" })+", "+new Date(value).toLocaleTimeString("en-US", { timeZone:"Asia/Bangkok",hour:"numeric",minute:"2-digit",hour12:true })) + " (UTC+7)"
     : t("ไม่ทราบวันที่");
   useEffect(() => {
     try {
@@ -355,7 +356,7 @@ export default function ContentStudio() {
             <strong>{language === "en" ? "2 drafts per week · 08:00 Bangkok time" : "2 ร่างต่อสัปดาห์ · 08:00 เวลาไทย"}</strong>
             <p>{language === "en" ? "Monday: technical smart-home education · Thursday: marketing and buying guides" : "วันจันทร์: ความรู้ทางเทคนิคเกี่ยวกับสมาร์ทโฮม · วันพฤหัสบดี: การตลาดและคำแนะนำการเลือกซื้อ"}</p>
             <small>{language === "en" ? "Review captions and images before posting. Manual research fills the current slot: Monday–Wednesday education; Thursday–Sunday marketing. Existing slots are not duplicated." : "ตรวจทานข้อความและภาพก่อนเผยแพร่ ค้นคว้าเองจะเติมรอบปัจจุบัน: จันทร์–พุธเป็นความรู้ พฤหัสบดี–อาทิตย์เป็นการตลาด โดยไม่สร้างซ้ำรอบที่มีร่างแล้ว"}</small>
-          </div></details></div>
+          </div></details><ConnectionStatus language={language} status={status} checkedAt={connectionCheckedAt} formatTime={displayTime} onChecked={(data:any,at:string)=>{setStatus(data);setConnectionCheckedAt(at)}}/></div>
           {filter === "ALL" && <div className="stats">
             <div>
               <span>{t("ร่างทั้งหมด")}</span>
@@ -370,27 +371,6 @@ export default function ContentStudio() {
                   .padStart(2, "0")}
               </strong>
             </div>)}
-            <div className="connection">
-              <span>{t("สถานะการเชื่อมต่อปัจจุบัน")}</span>
-              <b>
-                <i className={connected ? "dot" : "dot amber"} />
-                {channelName + ": " + (connected ? (language === "en" ? "Connected" : "เชื่อมต่อแล้ว") : t("รอเชื่อมต่อบัญชี"))}
-              </b>
-              {connectionCheckedAt && <small>{t("ตรวจสอบการเชื่อมต่อเมื่อ ") + displayTime(connectionCheckedAt)}</small>}
-              <small>
-                {status?.latestRun
-                  ? t(
-                      status.latestRun.demo
-                        ? "ทดสอบการเชื่อมต่อล่าสุด "
-                        : "ตรวจล่าสุด ",
-                    ) +
-                    new Date(status.latestRun.generatedAt).toLocaleString(
-                      locale,
-                      { timeZone: "Asia/Bangkok" },
-                    )
-                  : t("ยังไม่มีผลตรวจข่าวจากระบบ")}
-              </small>
-            </div>
           </div>}
           {!ready && !browserOnly && (
             <div className="notice">
@@ -441,7 +421,7 @@ export default function ContentStudio() {
                     )}
                   </div>
                   <div>
-                    <span
+                    {editorialStyle(d)!=='LEGACY'&&<>                    <span
                       className={
                         "tag " + (d.priority === "TREND" ? "trend" : "")
                       }
@@ -452,8 +432,9 @@ export default function ContentStudio() {
                         ? (language === "en" ? "Monday · Education" : "วันจันทร์ · ความรู้")
                         : editorialStyle(d) === "MARKETING"
                           ? (language === "en" ? "Thursday · Marketing" : "วันพฤหัสบดี · การตลาด")
-                          : (language === "en" ? "Earlier draft" : "ร่างเดิม")}
+                          : null}
                     </span>
+</>}
                     <h3>{d.title}</h3>
                     <small>
                       {label(d.status)} ·{" "}
