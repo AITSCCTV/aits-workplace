@@ -32,3 +32,16 @@ test('completed tasks have no priority and sort below active work regardless of 
  const completed=rows.find(t=>t.id==='done');assert.equal(completed.priority,null);assert.equal(completed.prioritySource,null);assert.equal(completed.priorityPending,false);assert.equal(completed.priorityReasonEn,'');
  assert.equal(effectivePriority({...done,status:'todo'},today),'urgent');
 });
+
+test('reopening a completed API record restores recorded priority and overdue escalation for both active statuses',async()=>{
+ const env=environment();
+ for(const status of ['todo','doing']){
+  const completed={id:'reopen',status:'done',priority:'high',due:'2099-01-01'};
+  const [record]=await enrichPriorities([completed],env,new Date('2026-12-12'));
+  assert.equal(record.priority,null);
+  assert.equal(effectivePriority({...record,status},today),'high');
+  assert.equal(effectivePriority({...record,status,due:'2020-01-01'},today),'urgent');
+  const [fresh]=await enrichPriorities([{...completed,status}],env,new Date('2026-12-12'));assert.equal(fresh.priority,'high');
+  const [late]=await enrichPriorities([{...completed,status,due:'2020-01-01'}],env,new Date('2026-12-12'));assert.equal(late.priority,'urgent');assert.equal(late.prioritySource,'overdue');
+ }
+});
