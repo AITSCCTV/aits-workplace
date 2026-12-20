@@ -3,7 +3,7 @@ export const sortNames=[['priority','ความสำคัญ · ด่วน
 export const bangkokToday=(now=new Date())=>new Date(now.getTime()+7*3600000).toISOString().slice(0,10);
 export function normalizePriority(v){return ({urgent:'urgent','ด่วนที่สุด':'urgent','เร่งด่วน':'urgent','ด่วน':'urgent',high:'high','สูง':'high',normal:'normal','ปกติ':'normal',low:'low','ต่ำ':'low'})[String(v||'').trim().toLowerCase()]||'normal'}
 export function overdue(task,today=bangkokToday()){const due=task.endDate||task.due;return task.status!=='done'&&/^\d{4}-\d{2}-\d{2}$/.test(due||'')&&Number.isFinite(Date.parse(due))&&new Date(due).toISOString().slice(0,10)===due&&due<today}
-export function effectivePriority(task,today=bangkokToday()){return overdue(task,today)?'urgent':normalizePriority(task.priority)}
+export function effectivePriority(task,today=bangkokToday()){return task.status==='done'?null:overdue(task,today)?'urgent':normalizePriority(task.priority)}
 const stamp=v=>Number.isFinite(Date.parse(v))?Date.parse(v):null;
 export function sortTasks(tasks,mode='priority',today=bangkokToday()){
  const rank={urgent:0,high:1,normal:2,low:3};
@@ -15,6 +15,6 @@ export function sortTasks(tasks,mode='priority',today=bangkokToday()){
   if(mode==='newest')return dateCompare(a.createdAt,b.createdAt,true)||fifo(a,b);
   if(mode==='updated')return dateCompare(a.updated,b.updated,true)||fifo(a,b);
   if(mode==='fifo')return fifo(a,b);
-  return rank[effectivePriority(a,today)]-rank[effectivePriority(b,today)]||fifo(a,b);
+  return (rank[effectivePriority(a,today)]??4)-(rank[effectivePriority(b,today)]??4)||fifo(a,b);
  });
 }

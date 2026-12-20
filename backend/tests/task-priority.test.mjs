@@ -8,7 +8,7 @@ const today='2026-12-12';
 test('overdue unfinished tasks become urgent at Bangkok midnight, completed tasks do not',()=>{
  assert.equal(bangkokToday(new Date('2026-12-11T17:00:00Z')),today);
  assert.equal(effectivePriority({status:'todo',due:'2026-12-11',priority:'low'},today),'urgent');
- assert.equal(effectivePriority({status:'done',due:'2026-12-11',priority:'low'},today),'low');
+ assert.equal(effectivePriority({status:'done',due:'2026-12-11',priority:'low'},today),null);
  assert.equal(effectivePriority({status:'todo',due:today,priority:'normal'},today),'normal');
 });
 test('priority uses FIFO ties, ignoring recent edits; alternate sorts place missing dates last',()=>{
@@ -23,3 +23,12 @@ test('creation timestamp survives task updates and migration reruns',()=>{const 
 test('AI ranking is cached by relevant content, overdue wins, and status/evidence stay unchanged',async()=>{const e=environment(),task={id:'t',title:'Routine',status:'todo',priority:'normal',due:'2026-12-14',evidence:'Recorded'},db=e.DB_PROJECT_BOARD.sql;db.prepare('INSERT INTO tasks VALUES(?,?,1,?)').run('t',JSON.stringify(task),'2026-12-01');db.prepare("UPDATE task_priority SET fingerprint=?,priority='low',reason_en='Deferred work' WHERE task_id='t'").run(await priorityFingerprint(task));let [r]=await enrichPriorities([task],e,new Date('2026-12-12'));assert.equal(r.priority,'low');assert.equal(r.recordedPriority,'normal');assert.equal(r.prioritySource,'ai');assert.equal(r.status,'todo');assert.equal(r.evidence,'Recorded');[r]=await enrichPriorities([{...task,next:'New blocker'}],e,new Date('2026-12-12'));assert.equal(r.priorityPending,true);[r]=await enrichPriorities([task],e,new Date('2026-12-16'));assert.equal(r.priority,'urgent');assert.equal(r.prioritySource,'overdue')});
 test('AI rejects missing, duplicate, invented IDs and invalid priorities',()=>{const good={id:'t',priority:'high',reasonTh:'งานติดขัด',reasonEn:'Blocked work'};assert.equal(validatePriorityResult({tasks:[good]},['t']).length,1);for(const tasks of [[],[good,good],[{...good,id:'other'}],[{...good,priority:'critical'}]])assert.throws(()=>validatePriorityResult({tasks},['t']))});
 test('classification reuses cache, respects usage budget and preserves concurrent task edits',async()=>{const e=environment(),db=e.DB_PROJECT_BOARD.sql;db.prepare('INSERT INTO tasks VALUES(?,?,1,?)').run('t',JSON.stringify({title:'Routine',status:'todo'}),'2026-12-01');let calls=0;const fetcher=async()=>{calls++;return Response.json({status:'completed',usage:{input_tokens:100,output_tokens:100},output:[{content:[{type:'output_text',text:JSON.stringify({tasks:[{id:'t',priority:'normal',reasonTh:'งานทั่วไป',reasonEn:'Routine work'}]})}]}]})};let r=await classifyPriorities(e,{now:new Date('2026-12-12T01:00:00Z'),fetcher});assert.equal(r.classified,1);r=await classifyPriorities(e,{now:new Date('2026-12-12T01:02:00Z'),fetcher});assert.equal(calls,1);assert.equal(r.status,'idle');db.prepare('UPDATE tasks SET data=?,revision=2').run(JSON.stringify({title:'Changed',status:'todo'}));r=await classifyPriorities(e,{now:new Date('2026-12-12T01:04:00Z'),fetcher:async(...a)=>{db.prepare('UPDATE tasks SET revision=3').run();return fetcher(...a)}});assert.equal(r.classified,0);assert.equal(db.prepare('SELECT revision FROM tasks').get().revision,3);db.prepare('UPDATE task_priority SET attempted_at=NULL').run();e.ASSISTANT_MONTHLY_USD='0';r=await classifyPriorities(e,{now:new Date('2026-12-12T02:05:00Z'),fetcher});assert.equal(r.status,'unavailable');assert.equal(calls,2)});
+
+test('completed tasks have no priority and sort below active work regardless of stored urgency',async()=>{
+ const e=environment(),done={id:'done',status:'done',priority:'urgent',due:'2020-01-01',createdAt:'2020-01-01'},active={id:'active',status:'todo',priority:'low',createdAt:'2026-12-01'};
+ assert.equal(effectivePriority(done,today),null);
+ assert.deepEqual(sortTasks([done,active],'priority',today).map(t=>t.id),['active','done']);
+ const rows=await enrichPriorities([done,active],e,new Date('2026-12-12'));
+ const completed=rows.find(t=>t.id==='done');assert.equal(completed.priority,null);assert.equal(completed.prioritySource,null);assert.equal(completed.priorityPending,false);assert.equal(completed.priorityReasonEn,'');
+ assert.equal(effectivePriority({...done,status:'todo'},today),'urgent');
+});

@@ -11,7 +11,7 @@ export async function enrichPriorities(tasks,env,now=new Date()){
  const cache=new Map(saved.map(s=>[s.task_id,s])),last=new Map(messages.map(m=>[m.customer_id,m.at])),today=bangkokToday(now);
  const ranked=await Promise.all(tasks.map(async task=>{const row=cache.get(task.id),valid=row?.fingerprint===await priorityFingerprint(task),manual=normalizePriority(task.priority),ai=valid&&values.includes(row.priority)?row.priority:null;
   const base=['urgent','high'].includes(manual)?(ai==='urgent'?'urgent':manual):(ai||manual),late=overdue(task,today),usedAI=!!ai&&(!['urgent','high'].includes(manual)||ai==='urgent'&&manual!=='urgent');
-  return {...task,recordedPriority:task.priority||'',priority:late?'urgent':base,prioritySource:late?'overdue':usedAI?'ai':'recorded',priorityReasonTh:late?'งานยังไม่เสร็จและเลยวันกำหนด':usedAI?row.reason_th||'':'',priorityReasonEn:late?'Unfinished task is past its due date':usedAI?row.reason_en||'':'',priorityPending:task.status!=='done'&&!valid,createdAt:row?.created_at||task.createdAt||null,lastCustomerAt:last.get(linkedCustomer(task))||null};}));
+  return {...task,recordedPriority:task.priority||'',priority:task.status==='done'?null:late?'urgent':base,prioritySource:task.status==='done'?null:late?'overdue':usedAI?'ai':'recorded',priorityReasonTh:task.status==='done'?'':late?'งานยังไม่เสร็จและเลยวันกำหนด':usedAI?row.reason_th||'':'',priorityReasonEn:task.status==='done'?'':late?'Unfinished task is past its due date':usedAI?row.reason_en||'':'',priorityPending:task.status!=='done'&&!valid,createdAt:row?.created_at||task.createdAt||null,lastCustomerAt:last.get(linkedCustomer(task))||null};}));
  return sortTasks(ranked,'priority',today);
 }
 export function validatePriorityResult(data,ids){
