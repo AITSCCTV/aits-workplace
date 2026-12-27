@@ -12,6 +12,13 @@ function environment(){
 const draft={id:'edu_test',article:{title:'Thai article',body:'Useful source article. '.repeat(30),metaDescription:'Description'},images:['/media/'+'a'.repeat(32)+'.jpg']};
 const add=(e,id,at)=>e.sql.prepare('INSERT INTO content_studio_drafts VALUES(?,?,?)').run(id,JSON.stringify({...draft,id}),at);
 const mock=async(url,init)=>url.includes('openai.com')?Response.json({choices:[{message:{content:JSON.stringify({title:'English article',body:'Faithful translation. '.repeat(30),description:'English description'})}}]}):url.endsWith('/status')?Response.json({ok:true}):Response.json({ok:true,status:'publish',urls:{th:'https://aitscctv.com/th',en:'https://aitscctv.com/en'}});
+
+test('NAS photo drafts stay out of automatic blog publishing even when enabled',async()=>{
+ const e=environment();await saveBlogSettings(e,{enabled:true,revision:0},'team',mock);
+ e.sql.prepare('INSERT INTO content_studio_drafts VALUES(?,?,?)').run('nas_draft',JSON.stringify({...draft,nasSource:{reviewRequired:true,paths:['/Picture/Content Studio/project.jpg']}}),'2099-01-01');
+ await runBlogQueue(e,()=>{throw Error('NAS draft must not publish automatically')});
+ assert.equal(e.sql.prepare('SELECT count(*) n FROM content_studio_blog_jobs').get().n,0);
+});
 test('default OFF, strict input, optimistic concurrency and connection required',async()=>{
  const e=environment();assert.equal((await readBlogSettings(e)).enabled,false);
  assert.equal((await saveBlogSettings(e,{enabled:true,revision:0,url:'https://evil.test'},'team',mock)).status,400);
