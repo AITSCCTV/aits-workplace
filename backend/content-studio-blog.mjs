@@ -49,7 +49,7 @@ export async function runBlogQueue(env,fetcher=fetch,scheduledDraftId=null){
  if((!settings?.enabled&&!scheduledDraftId)||!env.CONTENT_STUDIO_WORDPRESS_TOKEN)return;
  const now=new Date().toISOString();
  // Only new drafts after the most recent enable; existing library is never backfilled.
- if(!scheduledDraftId)await env.DB.prepare("INSERT OR IGNORE INTO content_studio_blog_jobs(draft_id,created_at,updated_at) SELECT id,created_at,? FROM content_studio_drafts d WHERE created_at>? AND NOT EXISTS (SELECT 1 FROM content_studio_blog_jobs j WHERE j.draft_id=d.id) ORDER BY created_at LIMIT 100").bind(now,settings.enabled_at).run();
+ if(!scheduledDraftId)await env.DB.prepare("INSERT OR IGNORE INTO content_studio_blog_jobs(draft_id,created_at,updated_at) SELECT id,created_at,? FROM content_studio_drafts d WHERE created_at>? AND json_extract(payload,'$.nasSource') IS NULL AND NOT EXISTS (SELECT 1 FROM content_studio_blog_jobs j WHERE j.draft_id=d.id) ORDER BY created_at LIMIT 100").bind(now,settings.enabled_at).run();
  await env.DB.prepare("UPDATE content_studio_blog_jobs SET state='FAILED',error='Processing stopped before confirmation. Check WordPress before retrying.' WHERE state='PROCESSING' AND attempts>=5 AND updated_at<?").bind(new Date(Date.now()-15*60000).toISOString()).run();
  const stale=new Date(Date.now()-15*60000).toISOString();
  const job=scheduledDraftId?await env.DB.prepare("SELECT * FROM content_studio_blog_jobs WHERE draft_id=? AND state='QUEUED'").bind(scheduledDraftId).first():await env.DB.prepare("SELECT * FROM content_studio_blog_jobs WHERE attempts<5 AND (state='QUEUED' OR (state='RETRY' AND retry_at<=?) OR (state='PROCESSING' AND updated_at<?)) ORDER BY created_at LIMIT 1").bind(now,stale).first();

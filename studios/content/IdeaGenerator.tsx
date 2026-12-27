@@ -1,11 +1,13 @@
 import {useEffect,useRef,useState} from 'react';
 import {apiClient} from './client';
 import './ideas.css';
+import NasPicker from './NasPicker';
 type Job={id:string;stage:string;reason?:string;draftIds?:string[]};
 const storageKey='aits-content-idea-request';
 const terminal=['COMPLETE','EMPTY','FAILED','TIMED_OUT'];
 export default function IdeaGenerator({language,disabled,onReady}:{language:string;disabled:boolean;onReady:(id?:string)=>void}){
  const en=language==='en';
+ const [nasPaths,setNasPaths]=useState<string[]>([]);
  const [prompt,setPrompt]=useState(''),[style,setStyle]=useState('MARKETING'),[job,setJob]=useState<Job|null>(null),[submitting,setSubmitting]=useState(false),[error,setError]=useState('');
  const key=useRef(''),ready=useRef(onReady);ready.current=onReady;
  const active=submitting||!!job&&!terminal.includes(job.stage);
@@ -23,13 +25,14 @@ export default function IdeaGenerator({language,disabled,onReady}:{language:stri
  },[job?.id,job?.stage,en]);
  async function submit(event:React.FormEvent){event.preventDefault();if(active||disabled||prompt.trim().length<10)return;setSubmitting(true);setJob(null);setError('');
   key.current ||= crypto.randomUUID().replaceAll('-','');
-  try{const result=await apiClient.post('/api/admin/content-studio/ideas',{prompt,style,requestId:key.current}) as {id:string};setJob({id:result.id,stage:'QUEUED'});try{sessionStorage.setItem(storageKey,JSON.stringify({id:result.id,prompt,style}));}catch{}}
+  try{const result=await apiClient.post('/api/admin/content-studio/ideas',{prompt,style,requestId:key.current,...(nasPaths.length?{nasPaths}:{})}) as {id:string};setJob({id:result.id,stage:'QUEUED'});try{sessionStorage.setItem(storageKey,JSON.stringify({id:result.id,prompt,style}));}catch{}}
   catch(e){const failure=e as Error&{status?:number};if(failure.status)key.current='';const thai:Record<number,string>={400:'กรุณาใส่ไอเดีย 10–4,000 ตัวอักษรและเลือกรูปแบบเนื้อหา',401:'กรุณาเข้าสู่ระบบอีกครั้ง',403:'บัญชีนี้ไม่มีสิทธิ์ใช้งาน Content Studio',409:'คำขอนี้ถูกใช้แล้ว กรุณาลองส่งไอเดียใหม่',429:'ไอเดียก่อนหน้ายังอยู่ระหว่างดำเนินการ โปรดรอให้เสร็จก่อนส่งไอเดียใหม่',502:'ไม่สามารถเริ่มสร้างร่างได้ กรุณาลองอีกครั้ง',503:'ระบบสร้างร่างยังไม่พร้อมใช้งาน กรุณาลองใหม่ภายหลัง'};setError(en?failure.message:(thai[failure.status||0]||'การเชื่อมต่อขัดข้อง ลองกดสร้างร่างอีกครั้งเพื่อส่งคำขอเดิมต่อโดยไม่สร้างซ้ำ'));}finally{setSubmitting(false);}
  }
  return <section className="idea-generator" aria-labelledby="idea-title">
   <h1 id="idea-title">{en?'Generate from an idea':'สร้างร่างจากไอเดีย'}</h1>
   <p>{en?'Have a topic in mind? Describe it below. AI will research it and create one draft with captions and a branded image in All Drafts.':'มีหัวข้อในใจใช่ไหม? บอกไอเดียด้านล่าง AI จะค้นคว้าและสร้างร่าง 1 โพสต์ พร้อมข้อความและภาพตามแบรนด์ไว้ในร่างทั้งหมด'}</p>
   <form onSubmit={submit}>
+   <NasPicker en={en} disabled={active||disabled} selected={nasPaths} onChange={paths=>{setNasPaths(paths);key.current='';}}/>
    <label htmlFor="idea-prompt">{en?'Your idea':'ไอเดียของคุณ'}</label>
    <textarea id="idea-prompt" rows={4} minLength={10} maxLength={4000} required value={prompt} disabled={active||disabled} onChange={e=>{setPrompt(e.target.value);key.current='';}} placeholder={en?'Example: Explain how PoE CCTV can help a small shop reduce cabling, and what owners should check before installation.':'เช่น อธิบายว่ากล้อง PoE ช่วยร้านค้าขนาดเล็กลดการเดินสายได้อย่างไร และควรตรวจสอบอะไรบ้างก่อนติดตั้ง'} />
    <div className="idea-options">
