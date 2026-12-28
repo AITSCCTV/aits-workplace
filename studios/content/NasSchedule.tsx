@@ -33,7 +33,7 @@ export default function NasSchedule({language}:{language:string}){
     </>}
     <button type="button" onClick={()=>save()}>{say('Save image settings','บันทึกการตั้งค่าภาพ')}</button>
    </fieldset>}
-   <p>{say('Monday/Thursday · 08:00 Bangkok. Main folder: one unused image. Project folders: up to two images from one immediate subfolder, oldest first. JPEG/PNG, up to 3 MB each. TEST files/folders are excluded.','จันทร์/พฤหัสบดี · 08:00 น. โฟลเดอร์หลักใช้ภาพใหม่ 1 ภาพ โครงการใช้สูงสุด 2 ภาพจากโฟลเดอร์ย่อยเดียว เริ่มจากเก่าก่อน JPEG/PNG ไม่เกิน 3 MB ต่อภาพ ไม่รวมไฟล์/โฟลเดอร์ TEST')}</p>
+   <p>{say('Monday/Thursday · 08:00 Bangkok. Main folder: one unused image. Project folders: up to two images from one immediate subfolder, oldest first. JPEG/PNG, up to 6 MB each. TEST files/folders are excluded.','จันทร์/พฤหัสบดี · 08:00 น. โฟลเดอร์หลักใช้ภาพใหม่ 1 ภาพ โครงการใช้สูงสุด 2 ภาพจากโฟลเดอร์ย่อยเดียว เริ่มจากเก่าก่อน JPEG/PNG ไม่เกิน 6 MB ต่อภาพ ไม่รวมไฟล์/โฟลเดอร์ TEST')}</p>
    <p>{say('No usable source or NAS unavailable: show a notice and use AI images. Changes apply to new runs. NAS drafts require review and are excluded from blog auto-publishing.','ไม่มีภาพพร้อมใช้หรือ NAS ไม่พร้อม: แจ้งเตือนและใช้ภาพ AI การเปลี่ยนแปลงมีผลกับรอบใหม่ ร่าง NAS ต้องตรวจทานและไม่เผยแพร่บล็อกอัตโนมัติ')}</p>
    {notice&&<p role="status">{notices[notice]?.[en?0:1]} {say('Latest run used AI images.','รอบล่าสุดใช้ภาพ AI')} · {new Date(data.last.created_at).toLocaleString(en?'en-GB':'th-TH',{timeZone:'Asia/Bangkok'})}</p>}
    {message&&<p role="status">{message}</p>}{error&&<p role="alert">{error} <button type="button" disabled={busy} onClick={load}>{say('Reload saved settings','โหลดค่าที่บันทึกไว้')}</button></p>}

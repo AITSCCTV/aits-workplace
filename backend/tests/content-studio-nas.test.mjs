@@ -22,7 +22,7 @@ test('NAS rejects path escapes before any network request',async()=>{
  await assert.rejects(()=>listStudioNas(env,{path:'/Picture'},()=>{throw Error('Must not call')}));
 });
 test('NAS listing filters unsupported files and never writes',async()=>{
- const m=mock([{name:'photo.jpg',path:root+'/photo.jpg',additional:{size:42}},{name:'notes.txt',path:root+'/notes.txt'},{name:'outside.jpg',path:'/Other/outside.jpg'},{name:'large.png',path:root+'/large.png',additional:{size:4000000}}]);
+ const m=mock([{name:'photo.jpg',path:root+'/photo.jpg',additional:{size:42}},{name:'notes.txt',path:root+'/notes.txt'},{name:'outside.jpg',path:'/Other/outside.jpg'},{name:'large.png',path:root+'/large.png',additional:{size:6000001}}]);
  const result=await listStudioNas(env,{},m.fetcher);
  assert.equal(result.connected,true);assert.equal(result.files.length,2);assert.equal(result.files[0].selectable,true);assert.equal(result.files[1].selectable,false);
  assert.deepEqual(m.calls,['login','list','logout']);
@@ -32,6 +32,14 @@ test('NAS image bytes validated and session logged out even on failure',async()=
  const m=mock([file]);assert.equal((await readStudioNasImage(env,file.path,m.fetcher)).mime,'image/jpeg');assert.deepEqual(m.calls,['login','getinfo','download','logout']);
  const bad=mock([file],new TextEncoder().encode('<html>bad</html>'));
  await assert.rejects(()=>readStudioNasImage(env,file.path,bad.fetcher),/not a valid/);assert.equal(bad.calls.at(-1),'logout');
+});
+test('phone photos up to 6 MB are accepted and oversized originals rejected before download',async()=>{
+ const file={name:'phone.jpg',path:root+'/phone.jpg',additional:{size:5_600_000}};
+ const m=mock([file]);assert.equal((await listStudioNas(env,{},m.fetcher)).files[0].selectable,true);
+ assert.equal((await readStudioNasImage(env,file.path,m.fetcher)).mime,'image/jpeg');
+ const large=mock([{...file,additional:{size:6_000_001}}]);
+ await assert.rejects(()=>readStudioNasImage(env,file.path,large.fetcher),/6 MB/);
+ assert.ok(!large.calls.includes('download'));assert.equal(large.calls.at(-1),'logout');
 });
 test('NAS login errors never reveal credentials or server payload',async()=>{
  await assert.rejects(()=>listStudioNas(env,{},async()=>Response.json({success:false,error:{code:400,secret:'test-only-password'}})),e=>!e.message.includes('test-only-password')&&e.message.includes('sign-in failed'));

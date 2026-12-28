@@ -9,7 +9,7 @@ export default function NasPicker({en,disabled,selected,onChange}:{en:boolean;di
  return <fieldset className="nas-picker" disabled={disabled||busy} style={{border:'1px solid #ddd',borderRadius:12,padding:16,margin:'16px 0'}}>
   <legend>{en?'Use your project photos (optional)':'ใช้ภาพผลงานของคุณ (ไม่บังคับ)'}</legend>
   <button type="button" className="outline" onClick={()=>browse()}>{busy?(en?'Connecting…':'กำลังเชื่อมต่อ…'):(en?'Choose images from NAS':'เลือกรูปภาพจาก NAS')}</button>
-  <p><small>{en?'Choose up to 2 JPEG/PNG photos, up to 3 MB each. AI uses them with your idea and the existing brand and contact banner. Review the resulting image before publishing.':'เลือกภาพ JPEG/PNG ได้สูงสุด 2 ภาพ ขนาดไม่เกิน 3 MB ต่อภาพ AI ใช้ภาพร่วมกับไอเดียและแนวทางแบรนด์พร้อมแถบติดต่อ กรุณาตรวจทานภาพก่อนเผยแพร่'}</small></p>
+  <p><small>{en?'Choose up to 2 JPEG/PNG photos, up to 6 MB each. AI uses them with your idea and the existing brand and contact banner. Review the resulting image before publishing.':'เลือกภาพ JPEG/PNG ได้สูงสุด 2 ภาพ ขนาดไม่เกิน 6 MB ต่อภาพ AI ใช้ภาพร่วมกับไอเดียและแนวทางแบรนด์พร้อมแถบติดต่อ กรุณาตรวจทานภาพก่อนเผยแพร่'}</small></p>
   {selected.length>0&&<ul>{selected.map(path=><li key={path}>{path.slice(root.length+1)} <button type="button" className="outline" onClick={()=>onChange(selected.filter(p=>p!==path))}>{en?'Remove':'นำออก'}</button></li>)}</ul>}
   {opened&&data&&<div>
    <p role="status">{en?'NAS connected':'เชื่อมต่อ NAS แล้ว'} · {data.path}</p>

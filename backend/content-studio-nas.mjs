@@ -1,7 +1,7 @@
 // The NAS account and server-side path boundary both restrict access to this folder.
 export const STUDIO_NAS_ROOT='/Picture/Content Studio';
 const NAS_ORIGIN='https://aitstechnical.synology.me:5003';
-const NAS_MAX_IMAGE=3_000_000;
+const NAS_MAX_IMAGE=6_000_000;
 export function studioNasPath(value){
  if(typeof value!=='string'||value.length>1000||!(value===STUDIO_NAS_ROOT||value.startsWith(STUDIO_NAS_ROOT+'/'))||value.split('/').some(p=>p==='.'||p==='..'||p.startsWith('#')||p.startsWith('@'))||/[\\\x00-\x1f]/.test(value))throw Error('Choose a file inside /Picture/Content Studio.');
  return value;
@@ -38,7 +38,7 @@ export async function readStudioNasImage(env,path,fetcher=fetch){
  studioNasPath(path);if(!/\.(jpe?g|png)$/i.test(path))throw Error('Select a JPEG or PNG image.');
  return withStudioNas(env,async(call,sid)=>{
   const data=await call({api:'SYNO.FileStation.List',version:'2',method:'getinfo',path:JSON.stringify([path]),additional:JSON.stringify(['size','type'])});
-  const file=data.files?.[0];if(!file||file.path!==path||file.isdir||file.additional?.is_symlink||!(file.additional?.size>0&&file.additional.size<=NAS_MAX_IMAGE))throw Error('Choose an image up to 3 MB.');
+  const file=data.files?.[0];if(!file||file.path!==path||file.isdir||file.additional?.is_symlink||!(file.additional?.size>0&&file.additional.size<=NAS_MAX_IMAGE))throw Error('Choose an image up to 6 MB.');
   const url=new URL(NAS_ORIGIN+'/webapi/entry.cgi');url.search=new URLSearchParams({api:'SYNO.FileStation.Download',version:'2',method:'download',path:JSON.stringify([path]),mode:'open',_sid:sid}).toString();
   let response;try{response=await fetcher(url,{redirect:'manual',signal:AbortSignal.timeout(45000)});}catch{throw Error('Could not download the selected NAS image.');}
   const bytes=await nasBytes(response,NAS_MAX_IMAGE),mime=bytes[0]===255&&bytes[1]===216&&bytes[2]===255?'image/jpeg':bytes[0]===137&&bytes[1]===80&&bytes[2]===78&&bytes[3]===71?'image/png':null;
