@@ -3,7 +3,7 @@ export function nasScheduleWorkflowOperations(workflow){
   const node=workflow.nodes.find(n=>n.name===name);if(!node)throw Error('Missing node: '+name);
   const parameters=structuredClone(node.parameters);
   if(name==='Load AI Instructions'){
-   parameters.jsonBody="={{ {instructionsRead:true,nasSchedule:{job:$json.job,oneTimeIdea:$json.oneTimeIdea,preview:$json.preview,scheduledFor:$json.scheduledFor,editorialStyle:$json.editorialStyle}} }}";
+   parameters.jsonBody="={{ ({instructionsRead:true,nasSchedule:{job:$json.job,oneTimeIdea:$json.oneTimeIdea,preview:$json.preview,scheduledFor:$json.scheduledFor,editorialStyle:$json.editorialStyle} }) }}";
    parameters.options={...parameters.options,timeout:180000};
   }else if(name==='Load Job State'){
    const anchor='base.aiInstructions={revision:studioInstructionSnapshot.revision,instructions:studioInstructionSnapshot.instructions};';

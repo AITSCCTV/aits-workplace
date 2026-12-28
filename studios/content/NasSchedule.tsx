@@ -5,7 +5,7 @@ const root='/api/admin/content-studio/nas';
 export default function NasSchedule({language}:{language:string}){
  const en=language==='en',say=(a:string,b:string)=>en?a:b;
  const [data,setData]=useState<any>(null),[form,setForm]=useState<any>(null),[projects,setProjects]=useState<any[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState('');
- async function load(){try{const next=await apiClient.get(root+'/settings');setData(next);setForm(next);setError('');}catch(e){setError((e as Error).message);}}
+ async function load(){try{const next=await apiClient.get(root+'/settings');setData(next);setForm(next);setError('');if(next.mode==='NAS_PROJECT')void folders();}catch(e){setError((e as Error).message);}}
  useEffect(()=>{void load();},[]);
  async function folders(){setBusy(true);setError('');try{setProjects((await apiClient.get(root+'/projects')).projects);}catch(e){setError((e as Error).message);}finally{setBusy(false);}}
  async function save(reuseProject=false,mode=form.mode){setBusy(true);setError('');setMessage('');try{const next=await apiClient.put(root+'/settings',{revision:data.revision,mode,selection:form.selection,projectPath:form.projectPath,projectBrief:form.projectBrief,reuseProject});setData(next);setForm(next);setMessage(reuseProject?say('Another angle is allowed for the next scheduled run only.','อนุญาตมุมใหม่สำหรับรอบตามตารางถัดไป 1 ครั้ง'):say('Image settings saved.','บันทึกการตั้งค่าภาพแล้ว'));}catch(e){setError((e as Error).message);}finally{setBusy(false);}}
