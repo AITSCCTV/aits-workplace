@@ -1,16 +1,23 @@
 import { useEffect, useRef, useState } from "react";
 import { apiClient } from "./client";
+import {createImageLoader} from './image-loader.mjs';
+const images=createImageLoader((path:string)=>apiClient.getBlob('/api/admin/content-studio'+path));
+window.addEventListener('pagehide',()=>images.clear());
+window.addEventListener('aits-auth-expired',()=>images.clear());
 
 /** Images require the same staff JWT as drafts; never place a bearer token in an image URL. */
 export default function StudioImage({
   path,
   alt,
+  priority=false,
 }: {
   path: string;
   alt: string;
+  priority?: boolean;
 }) {
   const [source, setSource] = useState("");
   const [failed, setFailed] = useState(false);
+  const [attempt,setAttempt]=useState(0);
   const container = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     let active = true;
@@ -24,8 +31,7 @@ export default function StudioImage({
       return;
     }
     const load = () =>
-      apiClient
-        .getBlob("/api/admin/content-studio" + path)
+      images.load(path,{priority,fresh:attempt>0})
         .then((blob) => {
           if (!active) return;
           objectUrl = URL.createObjectURL(blob);
@@ -33,12 +39,12 @@ export default function StudioImage({
         })
         .catch((error: { status?: number; retryAfterMs?: number }) => {
           if (!active) return;
-          if (error.status === 429 && retries++ < 2) {
-            retryTimer = setTimeout(load, Math.max(1000, Math.min(error.retryAfterMs || 60_000, 120_000)));
+          if ((!error.status || error.status === 429 || error.status >= 500) && retries++ < 1) {
+            retryTimer = setTimeout(load, error.status===429?Math.max(1000,Math.min(error.retryAfterMs||5000,30000)):1500);
           } else setFailed(true);
         });
     let observer: IntersectionObserver | undefined;
-    if (typeof IntersectionObserver === "undefined") void load();
+    if (priority || typeof IntersectionObserver === "undefined") void load();
     else {
       observer = new IntersectionObserver(
         (entries) => {
@@ -47,7 +53,7 @@ export default function StudioImage({
             void load();
           }
         },
-        { rootMargin: "100px" },
+        { rootMargin: "500px" },
       );
       if (container.current) observer.observe(container.current);
     }
@@ -57,19 +63,13 @@ export default function StudioImage({
       if (retryTimer) clearTimeout(retryTimer);
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [path]);
-  if (failed)
-    return (
-      <span className="image-error" role="status">
-        {alt} · Image unavailable / โหลดภาพไม่ได้
-      </span>
-    );
+  }, [path,attempt,priority]);
   return (
     <span ref={container} className="studio-image">
-      {source ? (
-        <img src={source} alt={alt} />
+      {failed ? <span className="image-error" role="button" tabIndex={0} onClick={e=>{e.stopPropagation();setAttempt(a=>a+1);}} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();setAttempt(a=>a+1);}}}>Image unavailable · Retry / โหลดภาพไม่ได้ · ลองใหม่</span> : source ? (
+        <img src={source} alt={alt} decoding="async" onError={()=>setFailed(true)} />
       ) : (
-        <span aria-label={alt}>…</span>
+        <span role="status" aria-label={alt}>Loading image… / กำลังโหลดภาพ…</span>
       )}
     </span>
   );

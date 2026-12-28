@@ -518,6 +518,7 @@ export default function ContentStudio() {
                           key={src}
                           path={src}
                           alt={t("ภาพที่จะเผยแพร่")}
+                          priority
                         />
                       ))}
                     </div>

@@ -10,8 +10,10 @@ export default function IdeaGenerator({language,disabled,onReady}:{language:stri
  const [nasPaths,setNasPaths]=useState<string[]>([]);
  const [prompt,setPrompt]=useState(''),[style,setStyle]=useState('MARKETING'),[job,setJob]=useState<Job|null>(null),[submitting,setSubmitting]=useState(false),[error,setError]=useState('');
  const key=useRef(''),ready=useRef(onReady);ready.current=onReady;
+ const [startedAt,setStartedAt]=useState(0),[elapsed,setElapsed]=useState(0);
  const active=submitting||!!job&&!terminal.includes(job.stage);
- useEffect(()=>{try{const raw=sessionStorage.getItem(storageKey);if(!raw)return;const saved=raw.startsWith('{')?JSON.parse(raw):{id:raw};if(!/^manual_idea_[a-f0-9]{32}$/.test(saved.id||''))return;if(typeof saved.prompt==='string'&&saved.prompt.length<=4000)setPrompt(saved.prompt);if(['EDUCATIONAL','MARKETING'].includes(saved.style))setStyle(saved.style);setJob({id:saved.id,stage:'QUEUED'});}catch{}},[]);
+ useEffect(()=>{if(!active||!startedAt)return;const tick=()=>setElapsed(Math.max(0,Math.floor((Date.now()-startedAt)/1000)));tick();const timer=setInterval(tick,1000);return()=>clearInterval(timer);},[active,startedAt]);
+ useEffect(()=>{try{const raw=sessionStorage.getItem(storageKey);if(!raw)return;const saved=raw.startsWith('{')?JSON.parse(raw):{id:raw};if(!/^manual_idea_[a-f0-9]{32}$/.test(saved.id||''))return;if(typeof saved.prompt==='string'&&saved.prompt.length<=4000)setPrompt(saved.prompt);if(['EDUCATIONAL','MARKETING'].includes(saved.style))setStyle(saved.style);setStartedAt(Number.isFinite(saved.startedAt)?saved.startedAt:Date.now());setJob({id:saved.id,stage:'QUEUED'});}catch{}},[]);
  useEffect(()=>{
   if(!job?.id||terminal.includes(job.stage))return;
   let stopped=false,timer:number;
@@ -24,8 +26,8 @@ export default function IdeaGenerator({language,disabled,onReady}:{language:stri
   };void poll();return()=>{stopped=true;window.clearTimeout(timer);};
  },[job?.id,job?.stage,en]);
  async function submit(event:React.FormEvent){event.preventDefault();if(active||disabled||prompt.trim().length<10)return;setSubmitting(true);setJob(null);setError('');
-  key.current ||= crypto.randomUUID().replaceAll('-','');
-  try{const result=await apiClient.post('/api/admin/content-studio/ideas',{prompt,style,requestId:key.current,...(nasPaths.length?{nasPaths}:{})}) as {id:string};setJob({id:result.id,stage:'QUEUED'});try{sessionStorage.setItem(storageKey,JSON.stringify({id:result.id,prompt,style}));}catch{}}
+  key.current ||= crypto.randomUUID().replaceAll('-','');setStartedAt(Date.now());setElapsed(0);
+  try{const result=await apiClient.post('/api/admin/content-studio/ideas',{prompt,style,requestId:key.current,...(nasPaths.length?{nasPaths}:{})}) as {id:string};setJob({id:result.id,stage:'QUEUED'});try{sessionStorage.setItem(storageKey,JSON.stringify({id:result.id,prompt,style,startedAt:Date.now()}));}catch{}}
   catch(e){const failure=e as Error&{status?:number};if(failure.status)key.current='';const thai:Record<number,string>={400:'กรุณาใส่ไอเดีย 10–4,000 ตัวอักษรและเลือกรูปแบบเนื้อหา',401:'กรุณาเข้าสู่ระบบอีกครั้ง',403:'บัญชีนี้ไม่มีสิทธิ์ใช้งาน Content Studio',409:'คำขอนี้ถูกใช้แล้ว กรุณาลองส่งไอเดียใหม่',429:'ไอเดียก่อนหน้ายังอยู่ระหว่างดำเนินการ โปรดรอให้เสร็จก่อนส่งไอเดียใหม่',502:'ไม่สามารถเริ่มสร้างร่างได้ กรุณาลองอีกครั้ง',503:'ระบบสร้างร่างยังไม่พร้อมใช้งาน กรุณาลองใหม่ภายหลัง'};setError(en?failure.message:(thai[failure.status||0]||'การเชื่อมต่อขัดข้อง ลองกดสร้างร่างอีกครั้งเพื่อส่งคำขอเดิมต่อโดยไม่สร้างซ้ำ'));}finally{setSubmitting(false);}
  }
  return <section className="idea-generator" aria-labelledby="idea-title">
@@ -41,6 +43,7 @@ export default function IdeaGenerator({language,disabled,onReady}:{language:stri
      {(active||job?.stage==='COMPLETE')&&<div className={'idea-status-popup'+(active?'':' idea-status-success')} role="status" aria-live="polite" aria-atomic="true">
       {active?<><span className="idea-spinner" aria-hidden="true"/><strong>{en?'Generating your post…':'กำลังสร้างโพสต์…'}</strong><p>{job?.stage==='PREPARING'?(en?'Preparing your branded image and saving your draft.':'กำลังเตรียมภาพตามแบรนด์และบันทึกร่าง'):(en?'Researching your idea and preparing your content. This may take a few minutes.':'กำลังค้นคว้าไอเดียและเตรียมเนื้อหา อาจใช้เวลาสักครู่')}</p></>:<><span className="idea-success-icon" aria-hidden="true">✓</span><strong>{en?'Your post has been generated':'สร้างโพสต์เรียบร้อยแล้ว'}</strong><p>{en?'Your draft is ready in the Content Studio library. Review it there before publishing.':'ร่างของคุณพร้อมแล้วในคลังคอนเทนต์ กรุณาตรวจทานก่อนเผยแพร่'}</p><button type="button" className="outline" onClick={()=>ready.current(job?.draftIds?.[0])}>{en?'View in content library':'ดูในคลังคอนเทนต์'}</button></>}
      </div>}
+     {active&&<small role="timer">{en?'Elapsed':'เวลาที่ใช้'} {Math.floor(elapsed/60)}:{String(elapsed%60).padStart(2,'0')} · {en?'Research → fact check → captions & article → image → library':'ค้นคว้า → ตรวจสอบข้อมูล → ข้อความและบทความ → ภาพ → คลัง'}</small>}
      <button type="submit" disabled={active||disabled||prompt.trim().length<10}>{active?(en?'Generating…':'กำลังสร้าง…'):(en?'Generate draft':'สร้างร่าง')}</button>
     </div>
    </div>
