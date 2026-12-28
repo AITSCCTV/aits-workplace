@@ -12,7 +12,7 @@ function mock(files,bytes=new Uint8Array([255,216,255,0])){
   const method=p.get('method');
   if(method==='login')return Response.json({success:true,data:{sid:'test-session'}});
   if(method==='logout')return Response.json({success:true});
-  if(method==='download')return new Response(bytes);
+  if(method==='download'||p.get('api')==='SYNO.FileStation.Thumb')return new Response(bytes);
   return Response.json({success:true,data:{files,total:files.length}});
  };return {fetcher,calls};
 }
@@ -37,6 +37,7 @@ test('phone photos up to 6 MB are accepted and oversized originals rejected befo
  const file={name:'phone.jpg',path:root+'/phone.jpg',additional:{size:5_600_000}};
  const m=mock([file]);assert.equal((await listStudioNas(env,{},m.fetcher)).files[0].selectable,true);
  assert.equal((await readStudioNasImage(env,file.path,m.fetcher)).mime,'image/jpeg');
+ assert.ok(m.calls.includes('get'));assert.ok(!m.calls.includes('download'));
  const large=mock([{...file,additional:{size:6_000_001}}]);
  await assert.rejects(()=>readStudioNasImage(env,file.path,large.fetcher),/6 MB/);
  assert.ok(!large.calls.includes('download'));assert.equal(large.calls.at(-1),'logout');

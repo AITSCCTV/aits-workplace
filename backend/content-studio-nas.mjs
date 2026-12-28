@@ -39,9 +39,11 @@ export async function readStudioNasImage(env,path,fetcher=fetch){
  return withStudioNas(env,async(call,sid)=>{
   const data=await call({api:'SYNO.FileStation.List',version:'2',method:'getinfo',path:JSON.stringify([path]),additional:JSON.stringify(['size','type'])});
   const file=data.files?.[0];if(!file||file.path!==path||file.isdir||file.additional?.is_symlink||!(file.additional?.size>0&&file.additional.size<=NAS_MAX_IMAGE))throw Error('Choose an image up to 6 MB.');
-  const url=new URL(NAS_ORIGIN+'/webapi/entry.cgi');url.search=new URLSearchParams({api:'SYNO.FileStation.Download',version:'2',method:'download',path:JSON.stringify([path]),mode:'open',_sid:sid}).toString();
+  // Keep working copies small: large phone photos otherwise multiply across n8n node state.
+  const thumbnail=file.additional.size>1_000_000;
+  const url=new URL(NAS_ORIGIN+'/webapi/entry.cgi');url.search=new URLSearchParams(thumbnail?{api:'SYNO.FileStation.Thumb',version:'2',method:'get',path:JSON.stringify(path),size:'large',_sid:sid}:{api:'SYNO.FileStation.Download',version:'2',method:'download',path:JSON.stringify([path]),mode:'open',_sid:sid}).toString();
   let response;try{response=await fetcher(url,{redirect:'manual',signal:AbortSignal.timeout(45000)});}catch{throw Error('Could not download the selected NAS image.');}
-  const bytes=await nasBytes(response,NAS_MAX_IMAGE),mime=bytes[0]===255&&bytes[1]===216&&bytes[2]===255?'image/jpeg':bytes[0]===137&&bytes[1]===80&&bytes[2]===78&&bytes[3]===71?'image/png':null;
+  const bytes=await nasBytes(response,1_000_000),mime=bytes[0]===255&&bytes[1]===216&&bytes[2]===255?'image/jpeg':bytes[0]===137&&bytes[1]===80&&bytes[2]===78&&bytes[3]===71?'image/png':null;
   if(!mime)throw Error('The selected file is not a valid JPEG or PNG.');
   return {bytes,mime,name:path.split('/').pop(),path};
  },fetcher);
