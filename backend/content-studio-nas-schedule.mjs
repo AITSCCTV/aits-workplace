@@ -1,22 +1,37 @@
-import {STUDIO_NAS_ROOT,listStudioNas,snapshotStudioNas,loadStudioNasSources} from './content-studio-nas.mjs';
+import {STUDIO_NAS_ROOT,studioNasPath,listStudioNas,snapshotStudioNas,loadStudioNasSources} from './content-studio-nas.mjs';
 
 export async function ensureNasSchedule(db){
  await db.exec(`CREATE TABLE IF NOT EXISTS content_studio_nas_settings(id INTEGER PRIMARY KEY CHECK(id=1),enabled INTEGER NOT NULL DEFAULT 0,revision INTEGER NOT NULL DEFAULT 0);
  INSERT OR IGNORE INTO content_studio_nas_settings(id) VALUES(1);
  CREATE TABLE IF NOT EXISTS content_studio_nas_slots(id TEXT PRIMARY KEY,draft_id TEXT UNIQUE NOT NULL,state TEXT NOT NULL,payload TEXT NOT NULL,notice TEXT,created_at TEXT NOT NULL);
- CREATE TABLE IF NOT EXISTS content_studio_nas_used(fingerprint TEXT PRIMARY KEY,slot_id TEXT NOT NULL,used INTEGER NOT NULL DEFAULT 0,reserved_at TEXT NOT NULL);`);
+ CREATE TABLE IF NOT EXISTS content_studio_nas_used(fingerprint TEXT PRIMARY KEY,slot_id TEXT NOT NULL,used INTEGER NOT NULL DEFAULT 0,reserved_at TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS content_studio_nas_options(id INTEGER PRIMARY KEY,revision INTEGER NOT NULL,payload TEXT NOT NULL);
+ INSERT OR IGNORE INTO content_studio_nas_options(id,revision,payload) SELECT 1,revision,json_object('mode',CASE WHEN enabled=1 THEN 'NAS_MAIN' ELSE 'AI' END,'selection','AUTO','projectPath','','projectBrief','','reuseToken','') FROM content_studio_nas_settings WHERE id=1;
+ CREATE TABLE IF NOT EXISTS content_studio_nas_projects(path TEXT PRIMARY KEY,slot_id TEXT NOT NULL,brief TEXT NOT NULL DEFAULT '');
+ CREATE TABLE IF NOT EXISTS content_studio_nas_briefs(path TEXT PRIMARY KEY,brief TEXT NOT NULL,revision INTEGER NOT NULL);`);
 }
+async function nasOptions(db){const row=await db.prepare('SELECT revision,payload FROM content_studio_nas_options WHERE id=1').first();return {...JSON.parse(row.payload),revision:row.revision};}
+export function nasProjectPath(path){studioNasPath(path);const name=path.slice(STUDIO_NAS_ROOT.length+1);if(!name||name.includes('/')||name.startsWith('.')||/^TEST(?:[-_ .]|$)/i.test(name))throw Error('Choose a project folder directly inside /Picture/Content Studio.');return path;}
 export async function readNasSchedule(env){
  await ensureNasSchedule(env.DB);
- const settings=await env.DB.prepare('SELECT enabled,revision FROM content_studio_nas_settings WHERE id=1').first();
+ const settings=await nasOptions(env.DB);
  const last=await env.DB.prepare('SELECT state,notice,created_at FROM content_studio_nas_slots ORDER BY created_at DESC,rowid DESC LIMIT 1').first();
- return {...settings,enabled:!!settings.enabled,configured:!!env.CONTENT_STUDIO_NAS_PASSWORD,root:STUDIO_NAS_ROOT,last:last||null};
+ return {...settings,enabled:settings.mode!=='AI',configured:!!env.CONTENT_STUDIO_NAS_PASSWORD,root:STUDIO_NAS_ROOT,last:last||null};
 }
 export async function updateNasSchedule(env,input){
- if(typeof input.enabled!=='boolean'||!Number.isSafeInteger(input.revision))throw Error('Invalid NAS setting.');
+ if(!Number.isSafeInteger(input.revision))throw Error('Invalid NAS setting.');
  await ensureNasSchedule(env.DB);
- const r=await env.DB.prepare('UPDATE content_studio_nas_settings SET enabled=?,revision=revision+1 WHERE id=1 AND revision=?').bind(Number(input.enabled),input.revision).run();
+ const old=await nasOptions(env.DB),mode=input.mode??(typeof input.enabled==='boolean'?(input.enabled?'NAS_MAIN':'AI'):old.mode);
+ const selection=input.selection??old.selection,projectPath=input.projectPath??old.projectPath,projectBrief=input.projectBrief??(projectPath===old.projectPath?old.projectBrief:'');
+ if(!['AI','NAS_MAIN','NAS_PROJECT'].includes(mode)||!['AUTO','SPECIFIC'].includes(selection)||typeof projectPath!=='string'||typeof projectBrief!=='string'||projectBrief.length>2000||(input.reuseProject!==undefined&&typeof input.reuseProject!=='boolean'))throw Error('Invalid image source settings.');
+ if(projectPath)nasProjectPath(projectPath);
+ if(mode==='NAS_PROJECT'&&selection==='SPECIFIC'&&!projectPath)throw Error('Choose a project folder.');
+ if(input.reuseProject&&!(mode==='NAS_PROJECT'&&selection==='SPECIFIC'&&projectPath))throw Error('Choose a specific project before requesting another angle.');
+ const reuseToken=input.reuseProject?crypto.randomUUID():projectPath===old.projectPath?old.reuseToken:'';
+ const payload={mode,selection,projectPath,projectBrief,reuseToken};
+ const r=await env.DB.prepare('UPDATE content_studio_nas_options SET payload=?,revision=revision+1 WHERE id=1 AND revision=?').bind(JSON.stringify(payload),input.revision).run();
  if(r.meta.changes!==1)throw Error('The setting changed. Refresh and try again.');
+ if(projectPath)await env.DB.prepare('INSERT INTO content_studio_nas_briefs(path,brief,revision) VALUES(?,?,?) ON CONFLICT(path) DO UPDATE SET brief=excluded.brief,revision=excluded.revision WHERE excluded.revision>content_studio_nas_briefs.revision').bind(projectPath,projectBrief,input.revision+1).run();
  return readNasSchedule(env);
 }
 export function scheduledNasIdentity(input){
@@ -27,9 +42,20 @@ export function scheduledNasIdentity(input){
  const draftId=(input.editorialStyle==='EDUCATIONAL'?'edu_':'marketing_')+input.scheduledFor.replaceAll('-','');
  return {id:'nas_'+draftId,draftId};
 }
-export function eligibleNasFiles(files){
- return files.filter(f=>f.selectable&&!f.directory&&!/[\\/]/.test(f.name)&&f.path===STUDIO_NAS_ROOT+'/'+f.name&&!/^TEST(?:[-_ .]|$)/i.test(f.name))
+export function eligibleNasFiles(files,root=STUDIO_NAS_ROOT){
+ return files.filter(f=>f.selectable&&!f.directory&&!/[\\/]/.test(f.name)&&f.path===root+'/'+f.name&&!/^TEST(?:[-_ .]|$)/i.test(f.name))
  .sort((a,b)=>(a.modifiedAt||0)-(b.modifiedAt||0)||a.name.localeCompare(b.name));
+}
+async function nasFolderFiles(env,path,list){const files=[];let offset=0;do{const page=await list(env,{path,offset});files.push(...page.files);offset=page.nextOffset;}while(offset!==null&&offset<=10000);return files;}
+export async function listNasProjects(env,list=listStudioNas){
+ await ensureNasSchedule(env.DB);
+ const entries=await nasFolderFiles(env,STUDIO_NAS_ROOT,list),projects=[];
+ for(const f of entries){if(!f.directory)continue;try{nasProjectPath(f.path);}catch{continue;}
+  const used=await env.DB.prepare('SELECT slot_id FROM content_studio_nas_projects WHERE path=?').bind(f.path).first();
+  const brief=await env.DB.prepare('SELECT brief FROM content_studio_nas_briefs WHERE path=?').bind(f.path).first();
+  projects.push({name:f.name,path:f.path,used:!!used,modifiedAt:f.modifiedAt,brief:brief?.brief||''});
+ }
+ return {projects:projects.sort((a,b)=>(a.modifiedAt||0)-(b.modifiedAt||0)||a.name.localeCompare(b.name))};
 }
 async function nasFingerprint(file){
  // Persist file versions so changing an image permits a new selection without reusing an unchanged file.
@@ -48,17 +74,36 @@ export async function scheduledNasSources(env,input,services={list:listStudioNas
    await db.prepare('DELETE FROM content_studio_nas_used WHERE slot_id=? AND used=0').bind(slot.id).run();
    slot.notice='NAS_UNAVAILABLE';
   }
-  const job=JSON.parse(slot.payload);return {id:slot.id,notice:slot.notice,nasSources:await services.load(env,job)};
+  const job=JSON.parse(slot.payload);return {id:slot.id,notice:slot.notice,projectContext:job.projectContext||null,nasSources:await services.load(env,job)};
  }
- const settings=await db.prepare('SELECT enabled FROM content_studio_nas_settings WHERE id=1').first();
- if(!settings?.enabled)return null;
+ const settings=await nasOptions(db);
+ if(settings.mode==='AI')return null;
  const now=new Date().toISOString(),job={id:identity.id,nasImages:[],nasPaths:[]};
  const claimed=await db.prepare("INSERT OR IGNORE INTO content_studio_nas_slots(id,draft_id,state,payload,created_at) VALUES(?,?,'IMPORTING',?,?)").bind(identity.id,identity.draftId,JSON.stringify(job),now).run();
  if(claimed.meta.changes!==1)throw Error('NAS slot preparation is already running. Retry shortly.');
  let notice=null;
  try{
-  const files=[];let offset=0;
-  do{const page=await services.list(env,{path:STUDIO_NAS_ROOT,offset});files.push(...page.files);offset=page.nextOffset;}while(offset!==null&&offset<=10000);
+  if(settings.mode==='NAS_PROJECT'){
+   const {projects}=await listNasProjects(env,services.list);
+   const choices=settings.selection==='SPECIFIC'?projects.filter(p=>p.path===settings.projectPath):projects.filter(p=>!p.used);
+   for(const project of choices){
+    const reuse=settings.selection==='SPECIFIC'&&!!settings.reuseToken;
+    if(project.used&&!reuse)continue;
+    const files=eligibleNasFiles(await nasFolderFiles(env,project.path,services.list),project.path).slice(0,2);
+    if(!files.length)continue;
+    const key='project:'+project.path+':'+(reuse?settings.reuseToken:'first');
+    const reserved=await db.prepare('INSERT OR IGNORE INTO content_studio_nas_used(fingerprint,slot_id,reserved_at) VALUES(?,?,?)').bind(key,identity.id,now).run();
+    if(reserved.meta.changes!==1)continue;
+    try{job.nasPaths=files.map(f=>f.path);job.nasImages=await services.snapshot(env,job.nasPaths,identity.id);}
+    catch(e){await db.prepare('DELETE FROM content_studio_nas_used WHERE fingerprint=? AND slot_id=? AND used=0').bind(key,identity.id).run();throw e;}
+    const brief=project.path===settings.projectPath?settings.projectBrief:project.brief;
+    job.projectContext={name:project.name,brief,anotherAngle:reuse};
+    await db.prepare('INSERT INTO content_studio_nas_projects(path,slot_id,brief) VALUES(?,?,?) ON CONFLICT(path) DO UPDATE SET slot_id=excluded.slot_id,brief=excluded.brief').bind(project.path,identity.id,brief).run();
+    break;
+   }
+   if(!job.nasImages.length)notice=settings.selection==='SPECIFIC'?'PROJECT_UNAVAILABLE':'NO_NEW_PROJECTS';
+  }else{
+  const files=await nasFolderFiles(env,STUDIO_NAS_ROOT,services.list);
   for(const file of eligibleNasFiles(files)){
    const fingerprint=await nasFingerprint(file);
    const reserved=await db.prepare('INSERT OR IGNORE INTO content_studio_nas_used(fingerprint,slot_id,reserved_at) VALUES(?,?,?)').bind(fingerprint,identity.id,now).run();
@@ -67,9 +112,10 @@ export async function scheduledNasSources(env,input,services={list:listStudioNas
    catch{await db.prepare('DELETE FROM content_studio_nas_used WHERE fingerprint=? AND used=0 AND slot_id=?').bind(fingerprint,identity.id).run();throw Error('NAS image could not be read.');}
   }
   if(!job.nasImages.length)notice='NO_NEW_IMAGES';
+  }
  }catch{notice='NAS_UNAVAILABLE';}
  await db.prepare('UPDATE content_studio_nas_slots SET state=?,payload=?,notice=? WHERE id=?').bind(job.nasImages.length?'READY':'AI_FALLBACK',JSON.stringify(job),notice,identity.id).run();
- return {id:identity.id,notice,nasSources:await services.load(env,job)};
+ return {id:identity.id,notice,projectContext:job.projectContext||null,nasSources:await services.load(env,job)};
 }
 export async function readScheduledNasSource(env,id){
  await ensureNasSchedule(env.DB);

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
-import {readNasSchedule,updateNasSchedule,scheduledNasSources,scheduledNasIdentity,attachScheduledNas,commitScheduledNas} from '../content-studio-nas-schedule.mjs';
+import {readNasSchedule,updateNasSchedule,scheduledNasSources,scheduledNasIdentity,attachScheduledNas,commitScheduledNas,listNasProjects,nasProjectPath} from '../content-studio-nas-schedule.mjs';
 import {studioGateway} from '../studio-gateway.mjs';
 function setup(){
  const sql=new DatabaseSync(':memory:');sql.exec('CREATE TABLE content_studio_drafts(id TEXT PRIMARY KEY)');
@@ -55,4 +55,31 @@ test('settings gateway requires Workspace sign-in',async()=>{
  const req=new Request('https://workspace.test/project-board/api/staff/admin/content-studio/nas/settings');
  await assert.rejects(()=>studioGateway(req,{}));
  await studioGateway(req,{token:'session'},async url=>{assert.equal(url,'https://aits-api.aits-api.workers.dev/api/admin/content-studio/nas/settings');return Response.json({enabled:false});});
+});
+
+function projectSetup(){const s=setup(),root='/Picture/Content Studio';const folder=name=>({name,path:root+'/'+name,directory:true,modifiedAt:1});const photo=(project,name)=>({...s.file(name),path:root+'/'+project+'/'+name});
+ const tree={[root]:[folder('A'),folder('B'),folder('TEST-demo')],[root+'/A']:[photo('A','1.jpg'),photo('A','2.jpg'),photo('A','3.jpg')],[root+'/B']:[photo('B','1.jpg')]};
+ s.services.list=async(e,{path})=>({files:tree[path]||[],nextOffset:null});return {...s,root,tree};}
+test('project rotation uses at most two images from one folder, stores brief and skips selected projects',async()=>{
+ const s=projectSetup();await readNasSchedule(s.env);
+ await updateNasSchedule(s.env,{revision:0,mode:'NAS_PROJECT',selection:'AUTO',projectPath:s.root+'/A',projectBrief:'Explain the access point layout.'});
+ const a=await scheduledNasSources(s.env,monday,s.services);assert.equal(a.nasSources.length,2);assert.ok(a.nasSources.every(i=>i.name.startsWith(s.root+'/A/')));assert.equal(a.projectContext.brief,'Explain the access point layout.');
+ const b=await scheduledNasSources(s.env,thursday,s.services);assert.ok(b.nasSources.every(i=>i.name.startsWith(s.root+'/B/')));
+ const projects=await listNasProjects(s.env,s.services.list);assert.equal(projects.projects.length,2);assert.ok(projects.projects.every(p=>p.used));
+ const c=await scheduledNasSources(s.env,{...monday,scheduledFor:'2027-01-11'},s.services);assert.equal(c.notice,'NO_NEW_PROJECTS');
+});
+test('specific selection does not silently switch projects and explicit reuse permits only one more slot',async()=>{
+ const s=projectSetup();await readNasSchedule(s.env);await updateNasSchedule(s.env,{revision:0,mode:'NAS_PROJECT',selection:'SPECIFIC',projectPath:s.root+'/B'});
+ const a=await scheduledNasSources(s.env,monday,s.services);assert.equal(a.projectContext.name,'B');
+ assert.equal((await scheduledNasSources(s.env,thursday,s.services)).notice,'PROJECT_UNAVAILABLE');
+ await updateNasSchedule(s.env,{revision:1,reuseProject:true,projectBrief:'Explain a different angle.'});
+ const b=await scheduledNasSources(s.env,{...monday,scheduledFor:'2027-01-11'},s.services);assert.equal(b.projectContext.anotherAngle,true);assert.equal(b.projectContext.brief,'Explain a different angle.');
+ assert.equal((await scheduledNasSources(s.env,{...thursday,scheduledFor:'2027-01-14'},s.services)).notice,'PROJECT_UNAVAILABLE');
+});
+test('project path boundary, missing/empty folders and changing to AI are handled safely',async()=>{
+ const s=projectSetup();await readNasSchedule(s.env);
+ for(const path of [s.root,s.root+'/../secret',s.root+'/A/nested',s.root+'/TEST-demo','/Picture/Other'])assert.throws(()=>nasProjectPath(path));
+ await updateNasSchedule(s.env,{revision:0,mode:'NAS_PROJECT',selection:'SPECIFIC',projectPath:s.root+'/Missing'});
+ assert.equal((await scheduledNasSources(s.env,monday,s.services)).notice,'PROJECT_UNAVAILABLE');
+ await updateNasSchedule(s.env,{revision:1,mode:'AI'});assert.equal(await scheduledNasSources(s.env,thursday,s.services),null);
 });
