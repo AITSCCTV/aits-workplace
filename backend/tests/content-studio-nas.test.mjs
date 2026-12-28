@@ -48,3 +48,24 @@ test('NAS login errors never reveal credentials or server payload',async()=>{
 test('private source retrieval is confined to the selected job',async()=>{
  await assert.rejects(()=>loadStudioNasSources({CONTENT_STUDIO_BUCKET:{get(){throw Error('Must not read')}}},{id:'a',nasImages:[{key:'content-studio/nas-source/b/0'}]}),/Invalid source/);
 });
+
+test('older private snapshots become bounded working copies without changing NAS originals',async()=>{
+ const path=root+'/CJ Express/phone.jpg',key='content-studio/nas-source/job/0';
+ const m=mock([{name:'phone.jpg',path,additional:{size:5_600_000}}]);let saved;
+ const bucket={get:async()=>({size:5_600_000,httpMetadata:{contentType:'image/jpeg'},arrayBuffer(){throw Error('Do not load the oversized snapshot');}}),put:async(...args)=>{saved=args;}};
+ const images=await loadStudioNasSources({...env,CONTENT_STUDIO_BUCKET:bucket},{id:'job',nasImages:[{key,path,name:'phone.jpg',mime:'image/jpeg'}]},m.fetcher);
+ assert.equal(images.length,1);assert.match(images[0].dataUrl,/^data:image\/jpeg;base64,/);assert.equal(saved[0],key);assert.ok(saved[1].length<=1_000_000);assert.ok(!m.calls.includes('download'));
+});
+
+test('oversized NAS large thumbnails fall back to bounded medium copies',async()=>{
+ const path=root+'/phone.jpg',m=mock([{name:'phone.jpg',path,additional:{size:5_600_000}}]);const sizes=[];
+ const fetcher=async(url,init)=>{const q=new URL(url).searchParams;if(q.get('api')==='SYNO.FileStation.Thumb'){sizes.push(q.get('size'));if(q.get('size')==='large')return new Response(new Uint8Array([1]),{headers:{'content-length':'5600000'}});}return m.fetcher(url,init);};
+ const result=await readStudioNasImage(env,path,fetcher);assert.equal(result.mime,'image/jpeg');assert.deepEqual(sizes,['large','medium']);
+});
+
+test('DSM BMP thumbnail conversion preserves pixels and rejects unsafe dimensions',async()=>{
+ const {studioNasBmpToPng}=await import('../content-studio-nas.mjs');const {inflateSync}=await import('node:zlib');
+ const bmp=new Uint8Array(62),v=new DataView(bmp.buffer);bmp.set([66,77]);v.setUint32(10,54,true);v.setUint32(14,40,true);v.setInt32(18,2,true);v.setInt32(22,1,true);v.setUint16(26,1,true);v.setUint16(28,24,true);bmp.set([0,0,255,0,255,0,0,0],54);
+ const png=await studioNasBmpToPng(bmp);assert.deepEqual([...png.slice(0,8)],[137,80,78,71,13,10,26,10]);const pv=new DataView(png.buffer);assert.equal(pv.getUint32(16),2);assert.equal(pv.getUint32(20),1);const length=pv.getUint32(33);assert.deepEqual([...inflateSync(png.slice(41,41+length))],[0,255,0,0,0,255,0]);
+ v.setInt32(18,2_000_000,true);await assert.rejects(()=>studioNasBmpToPng(bmp),/unsupported/);await assert.rejects(()=>studioNasBmpToPng(new Uint8Array(2)),/unsupported/);
+});

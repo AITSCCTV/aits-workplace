@@ -4,4 +4,7 @@ const start=code.indexOf('// The NAS account and server-side path boundary');
 const end=code.indexOf('"use strict";',start);
 if(start<0||end<start)throw Error('NAS reader boundary changed');
 const helper=fs.readFileSync(new URL('../backend/content-studio-nas.mjs',import.meta.url),'utf8').replace(/^export /gm,'');
-fs.writeFileSync(output,code.slice(0,start)+helper+'\n'+code.slice(end));
+code=code.slice(0,start)+helper+'\n'+code.slice(end);
+code=code.replace(/\n  console\.error\("studio_diagnostic",[^\n]+\n/, '\n');
+if(!code.includes('if (error48 instanceof StudioNasError)'))code=code.replace('function failure(error48, json6) {','function failure(error48, json6) {\n  if (error48 instanceof StudioNasError) return json6({error:error48.message},503);');
+fs.writeFileSync(output,code);
