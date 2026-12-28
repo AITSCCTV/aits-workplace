@@ -1,3 +1,4 @@
+import {matchNasImages} from './content-studio-nas-match.mjs';
 import {STUDIO_NAS_ROOT,studioNasPath,listStudioNas,snapshotStudioNas,loadStudioNasSources} from './content-studio-nas.mjs';
 
 export async function ensureNasSchedule(db){
@@ -28,7 +29,9 @@ export async function updateNasSchedule(env,input){
  if(mode==='NAS_PROJECT'&&selection==='SPECIFIC'&&!projectPath)throw Error('Choose a project folder.');
  if(input.reuseProject&&!(mode==='NAS_PROJECT'&&selection==='SPECIFIC'&&projectPath))throw Error('Choose a specific project before requesting another angle.');
  const reuseToken=input.reuseProject?crypto.randomUUID():projectPath===old.projectPath?old.reuseToken:'';
- const payload={mode,selection,projectPath,projectBrief,reuseToken};
+ const topicFocus=input.topicFocus??old.topicFocus??'';
+ if(typeof topicFocus!=='string'||topicFocus.length>1000)throw Error('Topic focus must be under 1000 characters.');
+ const payload={mode,selection,projectPath,projectBrief,reuseToken,topicFocus};
  const r=await env.DB.prepare('UPDATE content_studio_nas_options SET payload=?,revision=revision+1 WHERE id=1 AND revision=?').bind(JSON.stringify(payload),input.revision).run();
  if(r.meta.changes!==1)throw Error('The setting changed. Refresh and try again.');
  if(projectPath)await env.DB.prepare('INSERT INTO content_studio_nas_briefs(path,brief,revision) VALUES(?,?,?) ON CONFLICT(path) DO UPDATE SET brief=excluded.brief,revision=excluded.revision WHERE excluded.revision>content_studio_nas_briefs.revision').bind(projectPath,projectBrief,input.revision+1).run();
@@ -83,37 +86,22 @@ export async function scheduledNasSources(env,input,services={list:listStudioNas
  if(claimed.meta.changes!==1)throw Error('NAS slot preparation is already running. Retry shortly.');
  let notice=null;
  try{
-  if(settings.mode==='NAS_PROJECT'){
-   const {projects}=await listNasProjects(env,services.list);
-   const choices=settings.selection==='SPECIFIC'?projects.filter(p=>p.path===settings.projectPath):projects.filter(p=>!p.used);
-   for(const project of choices){
-    const reuse=settings.selection==='SPECIFIC'&&!!settings.reuseToken;
-    if(project.used&&!reuse)continue;
-    const files=eligibleNasFiles(await nasFolderFiles(env,project.path,services.list),project.path).slice(0,2);
-    if(!files.length)continue;
-    const key='project:'+project.path+':'+(reuse?settings.reuseToken:'first');
-    const reserved=await db.prepare('INSERT OR IGNORE INTO content_studio_nas_used(fingerprint,slot_id,reserved_at) VALUES(?,?,?)').bind(key,identity.id,now).run();
-    if(reserved.meta.changes!==1)continue;
-    try{job.nasPaths=files.map(f=>f.path);job.nasImages=await services.snapshot(env,job.nasPaths,identity.id);}
-    catch(e){await db.prepare('DELETE FROM content_studio_nas_used WHERE fingerprint=? AND slot_id=? AND used=0').bind(key,identity.id).run();throw e;}
-    const brief=project.path===settings.projectPath?settings.projectBrief:project.brief;
-    job.projectContext={name:project.name,brief,anotherAngle:reuse};
-    await db.prepare('INSERT INTO content_studio_nas_projects(path,slot_id,brief) VALUES(?,?,?) ON CONFLICT(path) DO UPDATE SET slot_id=excluded.slot_id,brief=excluded.brief').bind(project.path,identity.id,brief).run();
-    break;
-   }
-   if(!job.nasImages.length)notice=settings.selection==='SPECIFIC'?'PROJECT_UNAVAILABLE':'NO_NEW_PROJECTS';
-  }else{
-  const files=await nasFolderFiles(env,STUDIO_NAS_ROOT,services.list);
-  for(const file of eligibleNasFiles(files)){
-   const fingerprint=await nasFingerprint(file);
-   const reserved=await db.prepare('INSERT OR IGNORE INTO content_studio_nas_used(fingerprint,slot_id,reserved_at) VALUES(?,?,?)').bind(fingerprint,identity.id,now).run();
-   if(reserved.meta.changes!==1)continue;
-   try{job.nasImages=await services.snapshot(env,[file.path],identity.id);job.nasPaths=[file.path];break;}
-   catch{await db.prepare('DELETE FROM content_studio_nas_used WHERE fingerprint=? AND used=0 AND slot_id=?').bind(fingerprint,identity.id).run();throw Error('NAS image could not be read.');}
+  const selection=await selectNasForTopic(env,settings,input,services);
+  if(!selection.selected.length)notice=selection.notice||'NO_RELEVANT_IMAGES';
+  else {
+   const chosen=selection.selected,project=chosen[0].project;
+   const reuse=!!project&&settings.selection==='SPECIFIC'&&!!settings.reuseToken;
+   const key=project?'project:'+project.path+':'+(reuse?settings.reuseToken:'first'):await nasFingerprint(chosen[0].file);
+   const reserved=await db.prepare('INSERT OR IGNORE INTO content_studio_nas_used(fingerprint,slot_id,reserved_at) VALUES(?,?,?)').bind(key,identity.id,now).run();
+   if(reserved.meta.changes!==1)throw Error('Image already reserved.');
+   try{job.nasPaths=chosen.map(c=>c.file.path);job.nasImages=await services.snapshot(env,job.nasPaths,identity.id);}
+   catch(e){await db.prepare('DELETE FROM content_studio_nas_used WHERE fingerprint=? AND slot_id=? AND used=0').bind(key,identity.id).run();throw e;}
+   const brief=chosen[0].brief||'';
+   job.projectContext={name:project?.name||'NAS main folder',brief:[brief,'Suggested topic: '+selection.topic,'Image selection: '+selection.reason].filter(Boolean).join('\n'),anotherAngle:reuse};
+   job.imageSelection={topic:selection.topic,reason:selection.reason,analyzed:selection.analyzed,cached:selection.cached};
+   if(project)await db.prepare('INSERT INTO content_studio_nas_projects(path,slot_id,brief) VALUES(?,?,?) ON CONFLICT(path) DO UPDATE SET slot_id=excluded.slot_id,brief=excluded.brief').bind(project.path,identity.id,brief).run();
   }
-  if(!job.nasImages.length)notice='NO_NEW_IMAGES';
-  }
- }catch{notice='NAS_UNAVAILABLE';}
+ }catch{notice='NAS_ANALYSIS_UNAVAILABLE';}
  await db.prepare('UPDATE content_studio_nas_slots SET state=?,payload=?,notice=? WHERE id=?').bind(job.nasImages.length?'READY':'AI_FALLBACK',JSON.stringify(job),notice,identity.id).run();
  return {id:identity.id,notice,projectContext:job.projectContext||null,nasSources:await services.load(env,job)};
 }
@@ -130,7 +118,42 @@ export async function attachScheduledNas(env,draft){
  const job=JSON.parse(slot.payload);
  if(job.nasImages?.length)draft.nasSource={paths:job.nasPaths,reviewRequired:true,scheduled:true};
  if(slot.notice)draft.nasNotice=slot.notice;
+ if(job.imageSelection)draft.nasSelection=job.imageSelection;
 }
 export async function commitScheduledNas(env,draft){
  await env.DB.prepare('UPDATE content_studio_nas_used SET used=1 WHERE slot_id=?').bind('nas_'+draft.id).run();
+}
+
+export async function selectNasForTopic(env,settings,input,services={list:listStudioNas}){
+ const groups=[];
+ if(settings.mode==='NAS_PROJECT'){
+  const {projects}=await listNasProjects(env,services.list);
+  const choices=settings.selection==='SPECIFIC'?projects.filter(p=>p.path===settings.projectPath&&(!p.used||settings.reuseToken||input.previewOnly)):projects.filter(p=>!p.used||input.previewOnly);
+  for(const project of choices.slice(0,6)){
+   const key='project:'+project.path+':'+(settings.selection==='SPECIFIC'&&settings.reuseToken?settings.reuseToken:'first');
+   if(!input.previewOnly&&await env.DB.prepare('SELECT slot_id FROM content_studio_nas_used WHERE fingerprint=?').bind(key).first())continue;
+   const brief=project.path===settings.projectPath?settings.projectBrief:project.brief;
+   const files=eligibleNasFiles(await nasFolderFiles(env,project.path,services.list),project.path).reverse().slice(0,24);
+   groups.push(files.map(file=>({file,project,group:project.path,brief})));
+  }
+ }else{
+  const files=eligibleNasFiles(await nasFolderFiles(env,STUDIO_NAS_ROOT,services.list)).reverse();
+  const available=[];
+  for(const file of files){if(!await env.DB.prepare('SELECT slot_id FROM content_studio_nas_used WHERE fingerprint=?').bind(await nasFingerprint(file)).first())available.push({file,group:STUDIO_NAS_ROOT,brief:''});if(available.length>=24)break;}
+  groups.push(available);
+ }
+ // Round robin gives multiple projects a chance within the analysis budget.
+ const candidates=[];for(let i=0;i<24&&candidates.length<24;i++)for(const group of groups)if(group[i]&&candidates.length<24)candidates.push(group[i]);
+ if(!candidates.length)return {selected:[],notice:settings.mode==='NAS_PROJECT'?(settings.selection==='SPECIFIC'?'PROJECT_UNAVAILABLE':'NO_NEW_PROJECTS'):'NO_NEW_IMAGES'};
+ return (services.match||matchNasImages)(env,candidates,{topicFocus:settings.topicFocus||'',style:input.editorialStyle,maxImages:settings.mode==='NAS_PROJECT'?2:1});
+}
+export async function previewNasSelection(env,input){
+ await ensureNasSchedule(env.DB);
+ const saved=await nasOptions(env.DB);
+ const settings={...saved,mode:input.mode??saved.mode,selection:input.selection??saved.selection,projectPath:input.projectPath??saved.projectPath,topicFocus:input.topicFocus??saved.topicFocus??'',projectBrief:input.projectBrief??saved.projectBrief};
+ if(!['NAS_MAIN','NAS_PROJECT'].includes(settings.mode)||!['AUTO','SPECIFIC'].includes(settings.selection)||typeof settings.topicFocus!=='string'||settings.topicFocus.length>1000||typeof settings.projectBrief!=='string'||settings.projectBrief.length>2000)throw Error('Choose valid NAS image settings.');
+ if(settings.mode==='NAS_PROJECT'&&settings.selection==='SPECIFIC')nasProjectPath(settings.projectPath);
+ if(!['EDUCATIONAL','MARKETING'].includes(input.editorialStyle))throw Error('Choose an educational or marketing style.');
+ const match=await selectNasForTopic(env,settings,{...input,previewOnly:true});
+ return {topic:match.topic||'',reason:match.reason||'',paths:match.selected.map(c=>c.file.path),analyzed:match.analyzed||0,cached:match.cached||0,notice:match.notice||(!match.selected.length?'NO_RELEVANT_IMAGES':null)};
 }
