@@ -6,6 +6,7 @@ import StudioImage from "./StudioImage";
 import AIInstructions from './AIInstructions';
 import IdeaGenerator from './IdeaGenerator';
 import BlogPublishing from './BlogPublishing';
+import NasSchedule from './NasSchedule';
 import "./contentStudio.css";
 import { useState, useEffect, useRef } from "react";
 import { translate, type Language } from "./i18n";
@@ -351,7 +352,7 @@ export default function ContentStudio() {
               {t("↻ รีเฟรช")}
             </button>
           </header>
-          <div className="studio-quick-settings"><button type="button" className="outline" disabled={busy} onClick={()=>{if(!dirty||window.confirm(t("ออกจากร่างโดยไม่บันทึกการแก้ไขหรือไม่?"))){if(dirty){setChecked(false);void load(selected?.id)}setDirty(false);openStudioPage('calendar')}}}>◷ {language==='en'?'Post calendar':'ปฏิทินโพสต์'}</button><BlogPublishing language={language}/>
+          <div className="studio-quick-settings"><button type="button" className="outline" disabled={busy} onClick={()=>{if(!dirty||window.confirm(t("ออกจากร่างโดยไม่บันทึกการแก้ไขหรือไม่?"))){if(dirty){setChecked(false);void load(selected?.id)}setDirty(false);openStudioPage('calendar')}}}>◷ {language==='en'?'Post calendar':'ปฏิทินโพสต์'}</button><BlogPublishing language={language}/><NasSchedule language={language}/>
           <details className="studio-guide"><summary>{language === "en" ? "Guide" : "คู่มือ"}</summary><div className="blog-settings-panel" aria-label={language === "en" ? "Weekly content plan" : "แผนคอนเทนต์ประจำสัปดาห์"}>
             <strong>{language === "en" ? "2 drafts per week · 08:00 Bangkok time" : "2 ร่างต่อสัปดาห์ · 08:00 เวลาไทย"}</strong>
             <p>{language === "en" ? "Monday: technical smart-home education · Thursday: marketing and buying guides" : "วันจันทร์: ความรู้ทางเทคนิคเกี่ยวกับสมาร์ทโฮม · วันพฤหัสบดี: การตลาดและคำแนะนำการเลือกซื้อ"}</p>
