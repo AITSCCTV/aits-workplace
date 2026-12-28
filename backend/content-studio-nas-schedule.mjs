@@ -91,11 +91,10 @@ export async function scheduledNasSources(env,input,services={list:listStudioNas
   else {
    const chosen=selection.selected,project=chosen[0].project;
    const reuse=!!project&&settings.selection==='SPECIFIC'&&!!settings.reuseToken;
-   const key=project?'project:'+project.path+':'+(reuse?settings.reuseToken:'first'):await nasFingerprint(chosen[0].file);
-   const reserved=await db.prepare('INSERT OR IGNORE INTO content_studio_nas_used(fingerprint,slot_id,reserved_at) VALUES(?,?,?)').bind(key,identity.id,now).run();
-   if(reserved.meta.changes!==1)throw Error('Image already reserved.');
-   try{job.nasPaths=chosen.map(c=>c.file.path);job.nasImages=await services.snapshot(env,job.nasPaths,identity.id);}
-   catch(e){await db.prepare('DELETE FROM content_studio_nas_used WHERE fingerprint=? AND slot_id=? AND used=0').bind(key,identity.id).run();throw e;}
+   job.nasPaths=chosen.map(c=>c.file.path);
+   await reserveNasPhotos(db,job.nasPaths,identity.id);
+   try{job.nasImages=await services.snapshot(env,job.nasPaths,identity.id);}
+   catch(e){await releaseNasPhotos(db,identity.id);job.nasPaths=[];throw e;}
    const brief=chosen[0].brief||'';
    job.projectContext={name:project?.name||'NAS main folder',brief:[brief,'Suggested topic: '+selection.topic,'Image selection: '+selection.reason].filter(Boolean).join('\n'),anotherAngle:reuse};
    job.imageSelection={topic:selection.topic,reason:selection.reason,analyzed:selection.analyzed,cached:selection.cached};
@@ -124,22 +123,40 @@ export async function commitScheduledNas(env,draft){
  await env.DB.prepare('UPDATE content_studio_nas_used SET used=1 WHERE slot_id=?').bind('nas_'+draft.id).run();
 }
 
+export async function nasPhotoAlreadyUsed(db,path){
+ const row=await db.prepare(`SELECT 1 AS found WHERE
+ EXISTS(SELECT 1 FROM content_studio_drafts d,json_each(d.payload,'$.nasSource.paths') p WHERE p.value=?) OR
+ EXISTS(SELECT 1 FROM content_studio_runs r,json_each(r.payload,'$.nasPaths') p WHERE p.value=? AND (json_extract(r.payload,'$.stage')='COMPLETE' OR (json_extract(r.payload,'$.stage') IN ('IMPORTING','QUEUED','RESEARCHING','PREPARING') AND datetime(r.recorded_at)>datetime('now','-30 minutes')))) OR
+ EXISTS(SELECT 1 FROM content_studio_nas_slots s,json_each(s.payload,'$.nasPaths') p WHERE p.value=? AND s.state='READY') OR
+ EXISTS(SELECT 1 FROM content_studio_nas_used WHERE fingerprint=?)`).bind(path,path,path,'path:'+path).first();
+ return !!row;
+}
+export async function reserveNasPhotos(db,paths,id){
+ for(const path of paths){
+  if(await nasPhotoAlreadyUsed(db,path))throw Error('A selected photo was already used in another draft. Choose unused photos.');
+ }
+ for(const path of paths){
+  const result=await db.prepare('INSERT OR IGNORE INTO content_studio_nas_used(fingerprint,slot_id,reserved_at) VALUES(?,?,?)').bind('path:'+path,id,new Date().toISOString()).run();
+  if(result.meta.changes!==1){await releaseNasPhotos(db,id);throw Error('A selected photo is already reserved by another draft. Choose unused photos.');}
+ }
+}
+export async function releaseNasPhotos(db,id){await db.prepare('DELETE FROM content_studio_nas_used WHERE slot_id=? AND used=0').bind(id).run();}
+
 export async function selectNasForTopic(env,settings,input,services={list:listStudioNas}){
  const groups=[];
  if(settings.mode==='NAS_PROJECT'){
   const {projects}=await listNasProjects(env,services.list);
-  const choices=settings.selection==='SPECIFIC'?projects.filter(p=>p.path===settings.projectPath&&(!p.used||settings.reuseToken||input.previewOnly)):projects.filter(p=>!p.used||input.previewOnly);
+  const choices=settings.selection==='SPECIFIC'?projects.filter(p=>p.path===settings.projectPath):projects;
   for(const project of choices.slice(0,6)){
-   const key='project:'+project.path+':'+(settings.selection==='SPECIFIC'&&settings.reuseToken?settings.reuseToken:'first');
-   if(!input.previewOnly&&await env.DB.prepare('SELECT slot_id FROM content_studio_nas_used WHERE fingerprint=?').bind(key).first())continue;
    const brief=project.path===settings.projectPath?settings.projectBrief:project.brief;
-   const files=eligibleNasFiles(await nasFolderFiles(env,project.path,services.list),project.path).reverse().slice(0,24);
-   groups.push(files.map(file=>({file,project,group:project.path,brief})));
+   const files=eligibleNasFiles(await nasFolderFiles(env,project.path,services.list),project.path).reverse();
+   const available=[];for(const file of files){if(!await nasPhotoAlreadyUsed(env.DB,file.path))available.push({file,project,group:project.path,brief});if(available.length>=24)break;}
+   groups.push(available);
   }
  }else{
   const files=eligibleNasFiles(await nasFolderFiles(env,STUDIO_NAS_ROOT,services.list)).reverse();
   const available=[];
-  for(const file of files){if(!await env.DB.prepare('SELECT slot_id FROM content_studio_nas_used WHERE fingerprint=?').bind(await nasFingerprint(file)).first())available.push({file,group:STUDIO_NAS_ROOT,brief:''});if(available.length>=24)break;}
+  for(const file of files){if(!await nasPhotoAlreadyUsed(env.DB,file.path)&&!await env.DB.prepare('SELECT slot_id FROM content_studio_nas_used WHERE fingerprint=?').bind(await nasFingerprint(file)).first())available.push({file,group:STUDIO_NAS_ROOT,brief:''});if(available.length>=24)break;}
   groups.push(available);
  }
  // Round robin gives multiple projects a chance within the analysis budget.

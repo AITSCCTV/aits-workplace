@@ -33,3 +33,10 @@ The selector considers at most 24 eligible photos from up to six project folders
 Preview topic match runs against the form without saving source settings, reserving images, creating drafts or publishing. It currently previews the marketing style and includes previously used projects for inspection; scheduled runs retain unused-project checks. No suitable match, unavailable analysis or exhausted daily allowance yields a notice and the existing AI-image fallback. AI fallback drafts retain the existing blog settings. Explicit one-time manual photo selections remain unchanged.
 
 Deployment: apply scripts/patch-content-studio-nas-match.mjs to a freshly retrieved shared Worker, retaining all existing bindings and secrets. Uses the existing OPENAI_DIRECT_API_KEY. The existing authenticated NAS preview route dispatches selection previews, so the gateway routes and n8n graph do not need changes.
+
+
+### Unused-photo selection
+
+Automatic matching now excludes paths found in existing draft NAS provenance (including test drafts), active one-time runs, scheduled source snapshots and photo reservations. No historical migration is needed. A project can supply multiple drafts while it has unused eligible photos. Reusing a project does not authorize reusing a photo. Renaming/copying an identical file is not detected; identity is its NAS path.
+
+For one-time drafts, enter an idea, open a project in the NAS picker and click **AI choose unused photos**. The existing cached visual analysis ranks unused photos against the idea and style. The selection preview creates no draft. Generation reserves those paths and rejects already-used photos, including manually checked ones. Retries of the same request remain idempotent. No relevant unused photos produces a notice; scheduled runs retain the configured AI-image fallback. No publishing behavior changes.

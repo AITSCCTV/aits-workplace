@@ -34,7 +34,7 @@ export default function IdeaGenerator({language,disabled,onReady}:{language:stri
   <h1 id="idea-title">{en?'Generate from an idea':'สร้างร่างจากไอเดีย'}</h1>
   <p>{en?'Have a topic in mind? Describe it below. AI will research it and create one draft with captions and a branded image in All Drafts.':'มีหัวข้อในใจใช่ไหม? บอกไอเดียด้านล่าง AI จะค้นคว้าและสร้างร่าง 1 โพสต์ พร้อมข้อความและภาพตามแบรนด์ไว้ในร่างทั้งหมด'}</p>
   <form onSubmit={submit}>
-   <NasPicker en={en} disabled={active||disabled} selected={nasPaths} onChange={paths=>{setNasPaths(paths);key.current='';}}/>
+   <NasPicker topic={prompt} style={style} en={en} disabled={active||disabled} selected={nasPaths} onChange={paths=>{setNasPaths(paths);key.current='';}}/>
    <label htmlFor="idea-prompt">{en?'Your idea':'ไอเดียของคุณ'}</label>
    <textarea id="idea-prompt" rows={4} minLength={10} maxLength={4000} required value={prompt} disabled={active||disabled} onChange={e=>{setPrompt(e.target.value);key.current='';}} placeholder={en?'Example: Explain how PoE CCTV can help a small shop reduce cabling, and what owners should check before installation.':'เช่น อธิบายว่ากล้อง PoE ช่วยร้านค้าขนาดเล็กลดการเดินสายได้อย่างไร และควรตรวจสอบอะไรบ้างก่อนติดตั้ง'} />
    <div className="idea-options">

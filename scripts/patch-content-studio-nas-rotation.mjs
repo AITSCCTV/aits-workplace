@@ -1,0 +1,10 @@
+import fs from 'node:fs';
+const [input,output]=process.argv.slice(2);let code=fs.readFileSync(input,'utf8');
+const read=name=>fs.readFileSync(new URL('../backend/'+name,import.meta.url),'utf8').replace(/^import .*;\r?\n/gm,'').replace(/^export /gm,'');
+const start=code.indexOf('async function ensureNasSchedule('),end=code.indexOf('// The NAS account and server-side path boundary');
+if(start<0||end<start)throw Error('NAS schedule boundary changed');
+code=code.slice(0,start)+read('content-studio-nas-schedule.mjs')+'\n'+code.slice(end);
+const a=code.indexOf('async function createStudioIdea('),b=code.indexOf('\n',code.indexOf('\n}',a)+2);
+if(a<0||b<a)throw Error('Idea helper boundary changed');
+code=code.slice(0,a)+read('content-studio-ideas.mjs')+code.slice(b);
+fs.writeFileSync(output,code);

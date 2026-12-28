@@ -1,16 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
-import {readNasSchedule,updateNasSchedule,scheduledNasSources,scheduledNasIdentity,attachScheduledNas,commitScheduledNas,listNasProjects,nasProjectPath} from '../content-studio-nas-schedule.mjs';
+import {readNasSchedule,updateNasSchedule,scheduledNasSources,scheduledNasIdentity,attachScheduledNas,commitScheduledNas,listNasProjects,nasProjectPath,selectNasForTopic,nasPhotoAlreadyUsed,reserveNasPhotos} from '../content-studio-nas-schedule.mjs';
 import {studioGateway} from '../studio-gateway.mjs';
 function setup(){
- const sql=new DatabaseSync(':memory:');sql.exec('CREATE TABLE content_studio_drafts(id TEXT PRIMARY KEY)');
+ const sql=new DatabaseSync(':memory:');sql.exec("CREATE TABLE content_studio_drafts(id TEXT PRIMARY KEY,payload TEXT DEFAULT '{}'); CREATE TABLE content_studio_runs(id TEXT PRIMARY KEY,payload TEXT,recorded_at TEXT)");
  const wrap=(q,a=[])=>({bind(...b){return wrap(q,b)},async first(){return sql.prepare(q).get(...a)||null},async run(){return {meta:{changes:Number(sql.prepare(q).run(...a).changes)}}}});
  const env={DB:{exec:q=>sql.exec(q),prepare:q=>wrap(q)},CONTENT_STUDIO_NAS_PASSWORD:'test'};
  const counts={snapshot:0,list:0};let files=[];
  const services={match:async(e,candidates,context)=>({selected:candidates.sort((a,b)=>(a.file.modifiedAt||0)-(b.file.modifiedAt||0)||a.file.path.localeCompare(b.file.path)).filter(c=>c.group===candidates[0].group).slice(0,context.maxImages),topic:'Test topic',reason:'Test visual match',analyzed:0,cached:1}),list:async()=>{counts.list++;return {files,nextOffset:null};},snapshot:async(e,paths,id)=>{counts.snapshot++;return paths.map(path=>({path,key:'content-studio/nas-source/'+id+'/0'}));},load:async(e,job)=>job.nasImages.map(x=>({name:x.path,dataUrl:'data:image/png;base64,test'}))};
  const file=(name,modifiedAt=1)=>({name,path:'/Picture/Content Studio/'+name,size:100,modifiedAt,selectable:true,directory:false});
- return {env,services,counts,file,setFiles:f=>files=f};
+ return {sql,env,services,counts,file,setFiles:f=>files=f};
 }
 const monday={job:'WEEKLY_SEO',scheduledFor:'2027-01-04',editorialStyle:'EDUCATIONAL'},thursday={...monday,scheduledFor:'2027-01-07',editorialStyle:'MARKETING'};
 async function enable(s){await readNasSchedule(s.env);await updateNasSchedule(s.env,{enabled:true,revision:0});}
@@ -64,16 +64,17 @@ test('project rotation uses at most two images from one folder, stores brief and
  const s=projectSetup();await readNasSchedule(s.env);
  await updateNasSchedule(s.env,{revision:0,mode:'NAS_PROJECT',selection:'AUTO',projectPath:s.root+'/A',projectBrief:'Explain the access point layout.'});
  const a=await scheduledNasSources(s.env,monday,s.services);assert.equal(a.nasSources.length,2);assert.ok(a.nasSources.every(i=>i.name.startsWith(s.root+'/A/')));assert.ok(a.projectContext.brief.startsWith('Explain the access point layout.'));assert.match(a.projectContext.brief,/Suggested topic: Test topic/);
- const b=await scheduledNasSources(s.env,thursday,s.services);assert.ok(b.nasSources.every(i=>i.name.startsWith(s.root+'/B/')));
- const projects=await listNasProjects(s.env,s.services.list);assert.equal(projects.projects.length,2);assert.ok(projects.projects.every(p=>p.used));
- const c=await scheduledNasSources(s.env,{...monday,scheduledFor:'2027-01-11'},s.services);assert.equal(c.notice,'NO_NEW_PROJECTS');
+ const b=await scheduledNasSources(s.env,thursday,s.services);assert.equal(b.nasSources.length,1);assert.ok(b.nasSources[0].name.endsWith('/A/3.jpg'));
+ const projects=await listNasProjects(s.env,s.services.list);assert.equal(projects.projects.length,2);assert.ok(projects.projects.find(p=>p.name==='A').used);
+ const c=await scheduledNasSources(s.env,{...monday,scheduledFor:'2027-01-11'},s.services);assert.equal(c.nasSources[0].name,s.root+'/B/1.jpg');
+ const d=await scheduledNasSources(s.env,{...thursday,scheduledFor:'2027-01-14'},s.services);assert.equal(d.notice,'NO_NEW_PROJECTS');
 });
 test('specific selection does not silently switch projects and explicit reuse permits only one more slot',async()=>{
  const s=projectSetup();await readNasSchedule(s.env);await updateNasSchedule(s.env,{revision:0,mode:'NAS_PROJECT',selection:'SPECIFIC',projectPath:s.root+'/B'});
  const a=await scheduledNasSources(s.env,monday,s.services);assert.equal(a.projectContext.name,'B');
  assert.equal((await scheduledNasSources(s.env,thursday,s.services)).notice,'PROJECT_UNAVAILABLE');
  await updateNasSchedule(s.env,{revision:1,reuseProject:true,projectBrief:'Explain a different angle.'});
- const b=await scheduledNasSources(s.env,{...monday,scheduledFor:'2027-01-11'},s.services);assert.equal(b.projectContext.anotherAngle,true);assert.ok(b.projectContext.brief.startsWith('Explain a different angle.'));
+ const b=await scheduledNasSources(s.env,{...monday,scheduledFor:'2027-01-11'},s.services);assert.equal(b.notice,'PROJECT_UNAVAILABLE');assert.equal(b.nasSources.length,0);
  assert.equal((await scheduledNasSources(s.env,{...thursday,scheduledFor:'2027-01-14'},s.services)).notice,'PROJECT_UNAVAILABLE');
 });
 test('project path boundary, missing/empty folders and changing to AI are handled safely',async()=>{
@@ -82,4 +83,17 @@ test('project path boundary, missing/empty folders and changing to AI are handle
  await updateNasSchedule(s.env,{revision:0,mode:'NAS_PROJECT',selection:'SPECIFIC',projectPath:s.root+'/Missing'});
  assert.equal((await scheduledNasSources(s.env,monday,s.services)).notice,'PROJECT_UNAVAILABLE');
  await updateNasSchedule(s.env,{revision:1,mode:'AI'});assert.equal(await scheduledNasSources(s.env,thursday,s.services),null);
+});
+
+test('earlier manual drafts and active runs are excluded even in previews; failed runs remain eligible',async()=>{
+ const s=projectSetup();await readNasSchedule(s.env);const paths=s.tree[s.root+'/A'].map(f=>f.path);
+ s.sql.prepare('INSERT INTO content_studio_drafts(id,payload) VALUES(?,?)').run('old-manual',JSON.stringify({nasSource:{paths:[paths[0]]}}));
+ s.sql.prepare('INSERT INTO content_studio_runs VALUES(?,?,?)').run('pending',JSON.stringify({stage:'PREPARING',nasPaths:[paths[1]]}),new Date().toISOString());
+ s.sql.prepare('INSERT INTO content_studio_runs VALUES(?,?,?)').run('failed',JSON.stringify({stage:'FAILED',nasPaths:[paths[2]]}),new Date().toISOString());
+ const result=await selectNasForTopic(s.env,{mode:'NAS_PROJECT',selection:'SPECIFIC',projectPath:s.root+'/A'}, {...monday,previewOnly:true},s.services);
+ assert.deepEqual(result.selected.map(c=>c.file.path),[paths[2]]);
+ await assert.rejects(()=>reserveNasPhotos(s.env.DB,[paths[0]],'new-job'),/already used/);
+ const claims=await Promise.allSettled([reserveNasPhotos(s.env.DB,[paths[2]],'job-a'),reserveNasPhotos(s.env.DB,[paths[2]],'job-b')]);
+ assert.equal(claims.filter(r=>r.status==='fulfilled').length,1);
+ assert.equal(await nasPhotoAlreadyUsed(s.env.DB,paths[2]),true);
 });
