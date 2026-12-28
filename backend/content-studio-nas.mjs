@@ -60,8 +60,9 @@ export async function readStudioNasImage(env,path,fetcher=fetch){
   const thumbnail=file.additional.size>1_000_000;
   const url=new URL(NAS_ORIGIN+'/webapi/entry.cgi');url.search=new URLSearchParams(thumbnail?{api:'SYNO.FileStation.Thumb',version:'2',method:'get',path:JSON.stringify(path),size:'large',_sid:sid}:{api:'SYNO.FileStation.Download',version:'2',method:'download',path:JSON.stringify([path]),mode:'open',_sid:sid}).toString();
   let response;try{response=await fetcher(url,{redirect:'manual',signal:AbortSignal.timeout(45000)});}catch{throw new StudioNasError('Could not download the selected NAS image.');}
-  let bytes;try{bytes=await nasBytes(response,1_000_000);}catch(error){if(!thumbnail||!error.message.includes('size limit'))throw error;url.searchParams.set('size','medium');try{response=await fetcher(url,{redirect:'manual',signal:AbortSignal.timeout(45000)});}catch{throw new StudioNasError('Could not download the selected NAS image.');}bytes=await nasBytes(response,1_000_000);}
+  let bytes;try{bytes=await nasBytes(response,1_000_000);}catch(error){if(!thumbnail||!error.message.includes('size limit'))throw error;url.searchParams.set('size','medium');try{response=await fetcher(url,{redirect:'manual',signal:AbortSignal.timeout(45000)});}catch{throw new StudioNasError('Could not download the selected NAS image.');}bytes=await nasBytes(response,4_000_000);}
   if(thumbnail&&bytes[0]===66&&bytes[1]===77)bytes=await studioNasBmpToPng(bytes);
+  if(bytes.length>1_000_000)throw new StudioNasError('Source working image exceeds 1 MB.');
   const mime=bytes[0]===255&&bytes[1]===216&&bytes[2]===255?'image/jpeg':bytes[0]===137&&bytes[1]===80&&bytes[2]===78&&bytes[3]===71?'image/png':null;
   if(!mime){let code;try{code=JSON.parse(new TextDecoder().decode(bytes)).error?.code;}catch{}throw new StudioNasError('The selected file is not a valid JPEG or PNG. NAS format '+Array.from(bytes.slice(0,4),v=>v.toString(16).padStart(2,'0')).join('')+(Number.isFinite(code)?' (code '+code+')':'')+'.');}
   return {bytes,mime,name:path.split('/').pop(),path};
